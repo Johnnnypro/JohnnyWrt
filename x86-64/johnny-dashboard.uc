@@ -64,7 +64,7 @@ function proxy_port() {
 }
 function site_status() {
     let lines = split(trim(readfile('/tmp/johnny-sites') || ''), '\n');
-    let report = { busy: !!stat('/tmp/johnny-sites.lock'), time: int(shift(lines)), results: {} };
+    let report = { busy: !!stat('/tmp/johnny-sites.lock'), time: int(shift(lines)) || 0, results: {} };
     for (let line in lines) {
         let parts = split(line, ' ');
         if (length(parts) == 4)

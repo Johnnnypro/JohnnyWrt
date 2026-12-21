@@ -21,6 +21,13 @@ let meow_bridge = '<script data-luci-shell src="{{ resource }}/johnny/meowx-brid
 if (index(header, '/johnny/meowx-bridge.js?') >= 0)
     header = replace(header, /<script data-luci-shell src="[^"\n]*\/johnny\/meowx-bridge\.js\?v=[^"\n]+"><\/script>/, meow_bridge);
 else header += '\n' + meow_bridge + '\n';
+// Aurora omits cbi.js on its standalone login page. LuCI needs its String.format.
+let guard = "{% if (theme != 'aurora' || !blank_page): %}";
+if (index(header, guard) < 0) {
+    let loader = '<script src="{{ resource }}/luci.js?';
+    assert(length(split(header, loader)) == 2, 'Unsupported LuCI script loader');
+    header = replace(header, loader, guard + '\n' + loader) + '\n{% endif %}\n';
+}
 let aurora_path = root + '/usr/share/ucode/luci/template/themes/aurora/header.ut';
 let aurora = readfile(aurora_path);
 assert(aurora != null && index(aurora, 'data-asset-version="1.4.0') >= 0 &&

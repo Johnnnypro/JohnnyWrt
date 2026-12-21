@@ -56,6 +56,7 @@ grep -q 'baseclass.extend' "$root/www/luci-static/resources/johnny/argon-config.
 ! grep -q 'return view.extend' "$root/www/luci-static/resources/johnny/argon-config.js"
 test -z "$(jsonfilter -i "$root$menu/luci-app-argon-config.json" -e '@["admin/system/argon-config"].title')"
 grep -q 'pkgs_update_time }}-johnny-test-build-2' "$root$header"
+test "$(grep -Fc "theme != 'aurora' || !blank_page" "$root$header")" = 1
 grep -q ':1.4.0-johnny-test-build-2' "$root$aurora"
 grep -q 'data-luci-shell.*johnny-native.css?v=test-build-2' "$root$header"
 # Only the shared versioned loader may determine the module cache key.

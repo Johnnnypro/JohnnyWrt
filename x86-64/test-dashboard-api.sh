@@ -21,7 +21,7 @@ assert(s.system.uptime>0 && length(s.interfaces)>0);
 assert(type(s.lan.addresses)=="array");
 assert(!s.zerotier);
 let acl=json(readfile("/usr/share/rpcd/acl.d/johnny.json"))["luci-app-johnny"];
-assert(!s.sites.busy && !length(s.sites.results));
+assert(s.sites.time===0 && !s.sites.busy && !length(s.sites.results));
 for(let method in ["site_check","exit_info"]) {
     assert(index(acl.read.ubus["luci.johnny"],method)<0);
     assert(index(acl.write.ubus["luci.johnny"],method)>=0);
