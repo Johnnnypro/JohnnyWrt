@@ -27,7 +27,7 @@ parser.add_argument('--accel', choices=('tcg', 'kvm'), default='tcg')
 parser.add_argument('--reboot-only', action='store_true')
 parser.add_argument('--package-migration-only', action='store_true')
 parser.add_argument('--with-meowx-mesh', action='store_true')
-parser.add_argument('--without-zerotier', action='store_true')
+parser.add_argument('--without-zerotier', action='store_true', default=bool(os.getenv('DIAGNOSTIC_RUN')))
 args = parser.parse_args()
 base, image = args.base.resolve(), args.image.resolve()
 disk = image.parent / 'upgrade-test.img'

@@ -1,8 +1,11 @@
 """A successful SSH login alone must not permit rebooting an unready overlay."""
 import ast
+import argparse
 import io
 import json
+import os
 from pathlib import Path
+import sys
 import tempfile
 import types
 import unittest
@@ -14,6 +17,15 @@ function = next(node for node in tree.body if isinstance(node, ast.FunctionDef) 
 
 
 class ReadinessTest(unittest.TestCase):
+    def test_saved_build_uses_the_same_migration_checks_as_release(self):
+        parser = source.read_text().split('parser = ', 1)[1].split('base, image =', 1)[0]
+        for run, flags, expected in [('19', [], True), ('', ['--without-zerotier'], True), ('', [], False)]:
+            namespace = dict(argparse=argparse, Path=Path, os=os)
+            with unittest.mock.patch.dict(os.environ, DIAGNOSTIC_RUN=run), \
+                    unittest.mock.patch.object(sys, 'argv', ['test', 'base.img', 'diagnostic-only.img.gz', *flags]):
+                exec('parser = ' + parser, namespace)
+                self.assertEqual(namespace['args'].without_zerotier, expected)
+
     def test_failure_diagnostics_keep_partial_output_and_original_error(self):
         capture = next((node for node in tree.body if isinstance(node, ast.FunctionDef)
                         and node.name == 'capture_failure_network'), None)
