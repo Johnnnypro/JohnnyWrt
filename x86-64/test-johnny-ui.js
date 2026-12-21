@@ -12,7 +12,7 @@ function setup(file, readonly = false) {
     function E(tag, attrs = {}, children = []) {
         const node = {tag, ...attrs, children, textContent:typeof children === 'string' ? children : '',
             replaceChildren(...children) { this.children=children; }, appendChild(n) { this.children.push(n); },
-            classList:{add(){},remove(){}}, style:{}, setAttribute(k,v){this[k]=v;}};
+            classList:{add(){},remove(){}}, style:attrs.style||{}, setAttribute(k,v){this[k]=v;}};
         if ('disabled' in attrs) node.disabled=attrs.disabled!=null;
         nodes.push(node); return node;
     }
@@ -315,8 +315,9 @@ test('subscription switching is serialized and reports failure',async()=>{
     await t.view.render(await t.view.load());
     const select=t.nodes.findLast(n=>n.tag==='select'&&n['aria-label']==='当前订阅');
     const first=select.change({target:{value:'subscription:one'}});
-    await Promise.resolve();
     const second=select.change({target:{value:'subscription:two'}});
+    // Wait for UCI changes and the independent server-side pending check.
+    await new Promise(resolve=>setImmediate(resolve));
     assert.equal(count,1);
     finish({success:false,error:'invalid subscription'});await Promise.all([first,second]);
     assert(t.notifications.some(s=>s.includes('invalid subscription')));
@@ -335,4 +336,73 @@ test('network wizard changes role and previews without adding IPv6 controls or p
     await t.button('预览变更 →').click();
     assert.equal(t.view.step,2);
     assert(!t.view.plan.updates.some(x=>Object.hasOwn(x.values,'ipv6')));
+});
+
+test('home checks sites only on request, respecting write access and current state',async()=>{
+    const t=setup('johnny-home.js');
+    await t.view.render(await t.view.load());
+    await t.polls[0]();
+    assert(!t.calls.some(([name])=>name==='site_check'));
+    await t.button('立即检测').click();
+    assert.equal(t.calls.filter(([name])=>name==='site_check').length,1);
+    const ro=setup('johnny-home.js',true);
+    await ro.view.render(await ro.view.load());
+    assert(ro.button('立即检测').disabled);
+    t.setStatus({meowx:{running:true},sites:{busy:true}});
+    await t.polls[0]();
+    assert(t.button('检测中…').disabled);
+    t.setStatus({meowx:{running:true},sites:{time:100,results:{'www.google.com':{state:'challenge',http:403},'chatgpt.com':{state:'ok',http:200,ms:120}}}});
+    await t.polls[0]();
+    assert(t.nodes.some(n=>n.textContent==='需验证'));
+    assert(t.nodes.some(n=>n.textContent==='120 ms'));
+    assert(t.nodes.some(n=>n.href==='admin/system/flash'));
+});
+test('switching a subscription must not overwrite pending settings',async()=>{
+    const t=subscriptionPage();let changed=false;
+    t.meowx.switchProfile=async()=>{changed=true;return {success:true};};
+    t.uci.changes=async()=>({meowx:[['set']]});
+    await t.view.render(await t.view.load());
+    await t.nodes.findLast(n=>n['aria-label']==='当前订阅').change({target:{value:'subscription:two'}});
+    assert(!changed);
+    assert(t.notifications.some(n=>n.includes('未保存')));
+});
+test('counter samples from a previous interface must not appear after failover',async()=>{
+    const t=setup('johnny-home.js');
+    const report=(time,name)=>({time,meowx:{},interfaces:[{name,physical:true,rx:time*30,tx:time*20}]});
+    await t.view.render({status:report(1,'eth0')});
+    t.setStatus(report(2,'eth0'));await t.view.refresh();assert.equal(t.view.history.length,1);
+    t.setStatus(report(3,'eth1'));await t.view.refresh();assert.equal(t.view.history.length,0);
+});
+test('home uses local day and night scenes and never passes arbitrary location data into URLs',async()=>{
+    const t=setup('johnny-home.js');
+    await t.view.render(await t.view.load());
+    const art=()=>t.nodes.findLast(n=>n.class?.includes('jw-hero')).style;
+    for(const [country,continent,key] of [['SG','AS','sg'],['NG','AF','africa'],['ZZ','AN','antarctica'],['../../test','ZZ','world']]){
+        t.view.exit={country,continent,ip:'203.0.113.1'};t.view.draw();
+        for(const phase of ['day','night'])assert(art().includes('/'+key+'-'+phase+'.avif'));
+    }
+    const files=fs.readdirSync(__dirname+'/home/art');
+    assert.equal(files.length,72);
+    for(const file of files){
+        assert.match(file,/^[a-z]+-(day|night)\.avif$/);
+        assert.equal(fs.readFileSync(__dirname+'/home/art/'+file).toString('ascii',4,12),'ftypavif');
+    }
+    assert(!t.calls.some(([name])=>name==='exit_info'));
+});
+test('native mode and selector controls honor pending changes and group order',async()=>{
+    const t=setup('johnny-home.js');
+    let changes=0;
+    t.meowx.api=async (method,path,body)=>{
+        if(method==='PUT'){changes++;assert.equal(path,'/proxies/Route%20A');assert.equal(body.name,'Next');return {};}
+        if(path==='/configs')return {mode:'rule'};
+        return {proxies:{B:{type:'Selector',all:['X']},'Route A':{type:'Selector',now:'Next',all:['Next']},GLOBAL:{type:'Selector',all:['Route A','B']}}};
+    };
+    await t.view.render(await t.view.load());
+    assert.equal(t.view.group,'Route A');
+    await t.view.choose('node','Next','Route A');
+    assert.equal(changes,1);
+    t.uci.changes=async()=>({meowx:[['set']]});
+    await t.view.choose('node','Next','Route A');
+    assert.equal(changes,1);
+    assert(t.notifications.some(n=>n.includes('未保存')));
 });

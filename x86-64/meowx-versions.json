@@ -1,6 +1,6 @@
 {
-  "meowx": "0.3.4-r1",
-  "meowx-core": "0.5.0-r1",
-  "luci-app-meowx": "0.3.4-r1",
-  "luci-i18n-meowx-zh-cn": "26.313.45495~01ada97"
+  "meowx": "0.4.9-r1",
+  "meowx-core": "0.6.4-r1",
+  "luci-app-meowx": "0.4.9-r1",
+  "luci-i18n-meowx-zh-cn": "26.352.26548~e8d3ffb"
 }

@@ -33,5 +33,6 @@ for name in ('index.html', 'mobile.html'):
 for source in root.glob('johnny-*.js'):
     shutil.copyfile(source, output / 'source' / source.name)
 shutil.copyfile(root / 'johnny.css', output / 'source/johnny.css')
+shutil.copytree(root / 'home', output / 'johnny/home', dirs_exist_ok=True)
 shutil.copyfile(root / 'zerotier.png', output / 'zerotier.png')
 print(f'Preview prepared: {output}. Serve this folder on 127.0.0.1 and open index.html or mobile.html.')

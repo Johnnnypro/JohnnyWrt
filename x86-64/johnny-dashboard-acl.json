@@ -6,7 +6,7 @@
       "uci": ["network", "dhcp", "firewall", "meowx"]
     },
     "write": {
-      "ubus": { "luci.johnny": ["meow_action", "dashboard_defaults"], "luci.meowx": ["panel_profile", "switch_profile", "refresh_subscription"] },
+      "ubus": { "luci.johnny": ["meow_action", "dashboard_defaults", "site_check", "exit_info"], "luci.meowx": ["panel_profile", "switch_profile", "refresh_subscription"] },
       "uci": ["network", "dhcp", "firewall", "meowx"]
     }
   },

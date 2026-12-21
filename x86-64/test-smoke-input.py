@@ -13,6 +13,24 @@ root = Path(__file__).parent
 
 
 class SmokeInputTest(unittest.TestCase):
+    def test_site_check_validates_response_and_distinguishes_challenges(self):
+        script = (root / 'johnny-site-check').read_text()
+        parser = script.split(" | awk ", 1)[1].split(' > "$lock/$1"', 1)[0]
+        for title, code, expected in [
+                ('GitHub', '0 200 200 0.123', 'ok'), ('Unknown', '0 200 200 0.123', 'unknown'),
+                ('GitHub', '0 200 200 0.120 challenge', 'challenge'),
+                ('Just a moment...', '0 200 403 0.100', 'challenge'),
+                ('GitHub', '0 200 403 0.123', 'restricted'), ('', '0 200 429 0.125', 'restricted'),
+                ('', '28 200 000 0', 'timeout'), ('', '60 200 000 0', 'tls'),
+                ('', '7 000 000 0', 'proxy'), ('', '0 200 302 0.1', 'redirect'),
+                ('GitHub', '0 200 502 0.2', 'http'), ('GitHub', '63 200 200 0.2', 'error')]:
+            body = f'<title>{title}</title>\n<title>SVG title</title>\nSITE_RESULT {code}\n'
+            output = subprocess.check_output(['sh', '-c', 'awk ' + parser, 'test', 'github.com', 'github'],
+                                             input=body, text=True)
+            self.assertEqual(output.split()[1], expected)
+            if expected == 'ok':
+                self.assertEqual(output, 'github.com ok 200 123\n')
+
     def test_serial_network_fixture_names_fit_linux_limit(self):
         source = (root / 'smoke-test25.py').read_text()
         names = re.findall(r'ip link (?:add|set|del) ([a-zA-Z0-9_]+)', source)

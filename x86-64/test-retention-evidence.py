@@ -41,6 +41,24 @@ class EvidenceTest(unittest.TestCase):
         added_fields = "meowx.ggy=ggy\nmeowx.ggy.enabled='0'\n"
         return namespace['assert_retained'], snapshot, old, fields, addition, added_fields
 
+    def test_only_missing_vendor_proxy_bypass_default_can_be_inserted(self):
+        check, snapshot, old, fields, extra, more = self.migration_fixture()
+        old += "config proxy 'proxy'\n\toption enabled '0'\n"
+        fields += "meowx.proxy=proxy\nmeowx.proxy.enabled='0'\n"
+        option = "\toption bypass_proxy_server '1'\n"
+        key = "meowx.proxy.bypass_proxy_server='1'\n"
+        baseline = snapshot(old + '\n', fields)
+        for suffix, values in [('', ''), (extra, more)]:
+            current = snapshot(old + option + '\n' + suffix, fields + key + values)
+            self.assertTrue(check(baseline, current))
+            for bad in [old.replace("'0'", "'1'") + option, old + option * 2, old + option.replace("'1'", "'0'")]:
+                with self.assertRaises(AssertionError):
+                    check(baseline, snapshot(bad + '\n' + suffix, fields + key + values))
+            with self.assertRaises(AssertionError):
+                check(snapshot(old + option.replace("'1'", "'0'") + '\n', fields + key.replace("'1'", "'0'")), current)
+            with self.assertRaises(AssertionError):
+                check(baseline, snapshot(old + option + '\n' + suffix, fields + values))
+
     def test_accepts_only_known_disabled_ggy_append_without_replacing_baseline(self):
         check, snapshot, old, fields, addition, added_fields = self.migration_fixture()
         baseline = snapshot(old, fields)
@@ -136,7 +154,7 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(len(functions), 1)
         expected = json.loads(source.with_name('meowx-versions.json').read_text())
         good = '\n'.join(name + '-' + version for name, version in expected.items())
-        for output in (good, good.replace('0.5.0-r1', '0.4.6-r1'), '\n'.join(good.splitlines()[1:]), ''):
+        for output in (good, good.replace(expected['meowx-core'], '0.4.6-r1'), '\n'.join(good.splitlines()[1:]), ''):
             namespace = dict(json=json, Path=Path, __file__=str(source), run=lambda *a: output)
             exec(compile(ast.Module(body=functions, type_ignores=[]), str(source), 'exec'), namespace)
             if output == good:

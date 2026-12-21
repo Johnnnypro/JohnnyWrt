@@ -14,6 +14,9 @@ import textwrap
 
 root = Path(__file__).parent
 files = {
+    'johnny-site-check': 'usr/libexec/johnny-site-check',
+    'johnny-update': 'usr/libexec/johnny-update',
+    'johnny-update.js': 'www/luci-static/resources/johnny/update.js',
     'johnny-home.js': 'www/luci-static/resources/view/johnny/home.js',
     'johnny-network.js': 'www/luci-static/resources/view/johnny/network.js',
     'johnny-model.js': 'www/luci-static/resources/johnny/model.js',
@@ -30,12 +33,18 @@ files = {
     'johnny-menu.json': 'usr/share/luci/menu.d/johnny.json',
     'johnny-meowx.keep': 'lib/upgrade/keep.d/johnny-meowx',
 }
+# Send the default pair and icons over the serial console. All regional
+# variants are checked at source and again in the final image.
+for pattern in ('art/world-*.avif', 'icons/*.svg'):
+    for asset in (root / 'home').glob(pattern):
+        name = asset.relative_to(root).as_posix()
+        files[name] = 'www/luci-static/resources/johnny/' + name
 payload = io.BytesIO()
 with tarfile.open(fileobj=payload, mode='w:gz') as archive:
     for source, destination in files.items():
         data = (root / source).read_bytes()
         info = tarfile.TarInfo(destination)
-        info.size, info.mode = len(data), 0o644
+        info.size, info.mode = len(data), 0o755 if source in ('johnny-site-check', 'johnny-update') else 0o644
         archive.addfile(info, io.BytesIO(data))
 encoded = '\n'.join(textwrap.wrap(base64.b64encode(payload.getvalue()).decode(), 76))
 inject = "set -ex\ncat > /tmp/apple-overlay.b64 <<'APPLE_EOF'\n" + encoded + '\nAPPLE_EOF\n'

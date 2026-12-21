@@ -99,6 +99,8 @@ if [ "${CUSTOM_BYPASS:-0}" = "1" ]; then
   cp custom25/johnny-update-menu.json files/usr/share/luci/menu.d/johnny-update.json
   cp custom25/johnny-update-acl.json files/usr/share/rpcd/acl.d/johnny-update.json
   mkdir -p files/usr/share/rpcd/ucode files/www/luci-static/resources/view/johnny
+  cp -R custom25/home files/www/luci-static/resources/johnny/
+  install -m 755 custom25/johnny-site-check files/usr/libexec/johnny-site-check
   cp custom25/johnny-dashboard.uc files/usr/share/rpcd/ucode/luci.johnny
   cp custom25/johnny-dashboard-acl.json files/usr/share/rpcd/acl.d/johnny.json
   cp custom25/johnny-theme-acl.json files/usr/share/rpcd/acl.d/johnny-theme.json

@@ -46,9 +46,34 @@ curl -sS --max-time 10 --noproxy '' --proxy http://127.0.0.1:17890 http://127.0.
 sleep 2
 ubus call luci.johnny status > /tmp/johnny-meow-status.json
 ucode -e 'import {readfile} from "fs";let m=json(readfile("/tmp/johnny-meow-status.json")).meowx;assert(m.rx>0);assert(m.tx>0);assert(m.mode=="rule");'
+# Use the actual proxy and RPC, but do not depend on public web pages in CI.
+test -x /usr/libexec/johnny-site-check
+test -s /www/luci-static/resources/johnny/home/art/world-day.avif
+test -s /www/luci-static/resources/johnny/home/art/world-night.avif
+test -s /www/luci-static/resources/johnny/home/icons/openai.svg
+mkdir /tmp/johnny-sites.lock
+ubus call luci.johnny site_check | grep -q error
+rmdir /tmp/johnny-sites.lock
+ubus call luci.johnny site_check | grep -q accepted
+for i in $(seq 1 15); do
+    [ -d /tmp/johnny-sites.lock ] || break
+    sleep 1
+done
+test ! -d /tmp/johnny-sites.lock
+ubus call luci.johnny status > /tmp/johnny-meow-status.json
+ucode -e '
+import {readfile} from "fs";
+let s=json(readfile("/tmp/johnny-meow-status.json")).sites;
+assert(!s.busy && s.time > 0 && length(s.results)==6);
+for (let h in ["www.google.com","chatgpt.com","www.youtube.com","github.com","gemini.google.com","telegram.org"])
+    assert(s.results[h].state && s.results[h].state!="proxy");
+'
+rm -f /tmp/johnny-sites
+echo "PASS: MeowX site check, concurrent request guard and all six result records"
 act reload done
 act restart done
 act stop done
+ubus call luci.johnny site_check | grep -q error
 test "$(uci get meowx.config.enabled)" = 0
 uci set meowx.config.profile='file:missing-johnny-test.yaml'
 uci commit meowx

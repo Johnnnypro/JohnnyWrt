@@ -10,6 +10,24 @@
 const getStatus = rpc.declare({object:'luci.johnny',method:'status',expect:{'':{}}});
 const getAccount = rpc.declare({object:'luci.meowx',method:'panel_status',expect:{'':{}}});
 const action = rpc.declare({object:'luci.johnny',method:'meow_action',params:['action'],expect:{'':{}}});
+const siteCheck=rpc.declare({object:'luci.johnny',method:'site_check',expect:{'':{}}});
+const exitInfo=rpc.declare({object:'luci.johnny',method:'exit_info',expect:{'':{}}});
+const sites=[
+    ['Google','www.google.com','google-color','未提交搜索请求。'],
+    ['ChatGPT','chatgpt.com','openai','未验证登录或对话。'],
+    ['YouTube','www.youtube.com','youtube','未验证播放或 Premium 权益。'],
+    ['GitHub','github.com','github','未验证仓库克隆或下载。'],
+    ['Gemini','gemini.google.com','gemini-color','未验证模型权限。'],
+    ['Telegram','telegram.org','telegram','未验证客户端消息收发。']
+];
+const outcomes={ok:'可达',empty:'未测',busy:'检测中',challenge:'需验证',restricted:'受限',redirect:'跳转',timeout:'超时',
+    proxy:'代理异常',tls:'TLS 异常',unknown:'待确认',error:'请求失败',http:'响应异常'};
+const continents={AF:'africa',AS:'asia',EU:'europe',NA:'northamerica',SA:'southamerica',OC:'oceania',AN:'antarctica'};
+function scene(exit) {
+    const key=String(exit?.country||'').toLowerCase();
+    return 'kr hk jp sg tw ph us de gb fr ca au cn mo my th vn id in nz nl ru tr it ch ae br ar'.split(' ').includes(key)?
+        key:Object.hasOwn(continents,exit?.continent)?continents[exit.continent]:'world';
+}
 function bytes(n) {
     if (n == null || !Number.isFinite(+n)) return '—';
     const units=['B','KB','MB','GB','TB']; let i=0;
@@ -54,8 +72,83 @@ function graph(samples,keys=['rx','tx'],mini=false) {
 }
 
 return view.extend({
+    async loadServices() {
+        const calls=[()=>meowx.api('GET','/proxies'),()=>meowx.api('GET','/configs'),()=>meowx.mesh('status'),
+            ()=>meowx.po0Status(),()=>meowx.ggyStatus(),()=>meowx.akileStatus()];
+        const results=await Promise.all(calls.map(async call=>{try{return await call();}catch(e){return null;}}));
+        const [groups,cfg,mesh,...lists]=results;
+        const proxies=groups?.proxies||{};
+        this.mode=cfg?.mode||this.data?.meowx?.mode;
+        this.proxies=proxies;
+        const order=new Set([...(proxies.GLOBAL?.all||[]),...Object.keys(proxies)]);
+        this.groups=[...order].filter(k=>proxies[k]?.type==='Selector'&&Array.isArray(proxies[k].all));
+        if(this.group&&this.proxies?.[this.group]?.now!==this.selection)this.exit=null;
+        this.group=this.mode==='global'?'GLOBAL':this.groups.find(k=>k!=='GLOBAL');
+        this.selection=proxies[this.group]?.now;
+        this.mesh=!mesh?'状态未知':mesh.backend==='Running'?'已连接':mesh.applying?'应用中':mesh.settings?.enabled?'未连接':'未启用';
+        const enabled=lists.filter(x=>x?.enabled);
+        const entries=enabled.flatMap(x=>[...x.custom||[],...x.panel||[],...x.tokens||[],...x.nodes||[]]);
+        const ok=entries.filter(x=>x.result?.kind==='success'||x.result?.ok===true).length;
+        this.white=lists.some(x=>!x?.success)?'状态未知':!enabled.length?'未启用':!entries.length?'暂无记录':ok+' / '+entries.length+' 成功';
+    },
+    async choose(kind,value,group) {
+        if(!L.hasViewPermission()||this.busy||!this.data?.meowx?.running)return;
+        ui.hideModal();
+        await this.perform(async()=>{
+            if((await uci.changes()).meowx?.length||(await getStatus()).meowx?.pending)
+                throw new Error('请先处理 MeowX 未保存设置');
+            const r=kind==='mode'?await meowx.setMode(value):
+                await meowx.api('PUT','/proxies/'+encodeURIComponent(group),{name:value});
+            if(r?.message||r?.error||r?.success===false)throw new Error(r.message||r.error||'切换失败');
+            this.exit=null;
+            await this.loadServices();
+        });
+    },
+    chooser(kind) {
+        const modes={rule:'规则模式',global:'全局模式',direct:'直连模式'};
+        const groups=kind==='mode'?[null]:this.mode==='global'?['GLOBAL']:this.groups.filter(g=>g!=='GLOBAL');
+        const content=groups.map(group=>{
+            const proxy=this.proxies[group], names=group?proxy.all:Object.keys(modes);
+            const selector=E('select',{'aria-label':group||'代理模式'},names.map(name=>
+                E('option',{value:name,selected:name===(group?proxy.now:this.mode)||null},group?name:modes[name])));
+            return E('div',{class:'cbi-value'},[E('label',{class:'cbi-value-title'},group||'模式'),
+                E('div',{class:'cbi-value-field'},[selector,E('button',{type:'button',class:'cbi-button cbi-button-action',
+                    click:()=>this.choose(kind,selector.value,group)},'切换')])]);
+        });
+        ui.showModal(kind==='mode'?'切换模式':'策略组选择',[...content,E('div',{class:'right'},[
+            E('button',{type:'button',class:'cbi-button',click:()=>ui.hideModal()},'关闭')])]);
+    },
+    async queryExit(){
+        const data=await exitInfo();
+        if(!data?.ip)throw new Error(data?.error||'出口暂不可用');
+        this.exit=data;
+    },
+    async checkSites(){
+        const r=await siteCheck();
+        if(!r?.accepted)throw new Error(r?.error||'无法启动站点检测');
+    },
+    siteCard(report,disabled) {
+        const pending=report.busy, stamp=report.time?new Date(report.time*1000).toLocaleString():'尚未检测';
+        const buttons=sites.map(([label,host,logo,scope])=>{
+            const r=report.results?.[host], state=pending?'busy':r?.state||'empty';
+            const text=outcomes[state]||'待确认';
+            return E('button',{type:'button',class:'jw-site',click:()=>ui.showModal(label+' · 站点检测',[
+                row('公开首页',host),row('上次检测',stamp),row('结果',text),
+                row('响应状态',!pending&&r?.http?'HTTP '+r.http:'—'),row('首字节耗时',state==='ok'?r.ms+' ms':'—'),
+                E('p',{},'由路由器通过 MeowX 按实际规则访问，分流可能使用不同节点。'+scope),
+                E('div',{class:'right'},[E('button',{class:'cbi-button',type:'button',click:()=>ui.hideModal()},'关闭')])])},[
+                E('img',{alt:'',src:L.resource('johnny/home/icons/'+logo+'.svg'),class:'jw-logo-'+logo}),
+                E('span',{},[E('strong',{},label),E('small',{},[E('span',{class:'jw-outcome jw-outcome-'+state},text),
+                    ...(state==='ok'?[E('span',{},r.ms+' ms')]:[])])])]);
+        });
+        const check=this.button(pending?'检测中…':report.time?'重新检测':'立即检测',()=>this.checkSites(),disabled||pending);
+        return E('section',{class:'jw-card jw-sites'},[
+            E('div',{},[E('h3',{},'站点检测'),E('small',{title:stamp},report.time?'上次 '+new Date(report.time*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false}):stamp)]),
+            E('div',{class:'jw-site-list'},buttons),check]);
+    },
     load: async function() {
         const results=await Promise.allSettled([getStatus(),uci.load('meowx'),getAccount()]);
+        if(L.hasViewPermission())await this.loadServices();
         return {status:results[0].status==='fulfilled'?results[0].value:null,
             account:results[2].status==='fulfilled'?results[2].value:null};
     },
@@ -64,7 +157,7 @@ return view.extend({
     },
     perform:async function(handler){
         if(this.busy)return;
-        this.busy=true;this.draw();
+        this.menuOpen=false;this.busy=true;this.draw();
         try {await handler();} catch(e) {ui.addNotification(null,E('p',{},e.message || String(e)),'error');}
         finally {this.busy=false;await this.refresh();}
     },
@@ -112,7 +205,13 @@ return view.extend({
     refresh: async function() {
         try {
             const next=await getStatus();
+            if(!next.meowx?.running||next.meowx?.mode!==this.data?.meowx?.mode)this.exit=null;
             this.previous=this.data; this.data=next;
+            if(L.hasViewPermission()&&(!this.previous||next.meowx?.running!==this.previous.meowx?.running||
+                next.meowx?.mode!==this.previous.meowx?.mode||++this.serviceTick>=6)) {
+                this.serviceTick=0;
+                await this.loadServices();
+            }
             const operation=next.meowx?.operation;
             if(operation) this.notice=operation.state==='done'?'MeowX 操作已完成':operation.state==='failed'?'MeowX 操作失败，请查看服务日志':'MeowX 正在处理，请稍候…';
             this.failure=null;
@@ -129,13 +228,15 @@ return view.extend({
         const mxRate=model.rates(this.previous && {...this.previous.meowx,time:this.previous.time},
             {...mx,time:data.time});
         const profileName=subscription?meowx.subscriptionName(subscription):(current?'本地配置':'尚未选择订阅');
-        const profile=E('select',{'aria-label':'当前订阅',title:profileName,disabled:readonly||null,change:ev=>{
+        const profile=E('select',{'aria-label':'当前订阅',title:profileName,disabled:readonly||mx.pending||null,change:ev=>{
             if(readonly)return;
             const value=ev.target.value;
             return this.perform(async()=>{
+                if((await uci.changes()).meowx?.length||mx.pending||(await getStatus()).meowx?.pending)
+                    throw new Error('请先处理 MeowX 未保存设置');
                 const result=await meowx.switchProfile(value);
                 if(!result?.success)throw new Error(result?.error||'切换订阅失败');
-                await this.reloadSubscriptions();
+                this.exit=null;await this.reloadSubscriptions();await this.loadServices();
             });
         }},[E('option',{value:current},profileName),
             ...subscriptions.filter(s=>s!==subscription).map(s=>E('option',{value:'subscription:'+s['.name']},meowx.subscriptionName(s)))]);
@@ -149,72 +250,101 @@ return view.extend({
         const result=this.subscriptionResult?.section===subscription?.['.name']?this.subscriptionResult:null;
         const toggle=this.button(mx.running?'关闭':'开启',()=>this.serviceAction(mx.running?'stop':'start'),readonly);
         toggle.className='jw-toggle'+(mx.running?' jw-toggle-on':'');toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(!!mx.running));
-        const meowCard=card('MeowX',[
-            E('div',{class:'jw-service-meta'},[badge(mx.running?'核心运行中':'核心未运行',mx.running),
-                E('span',{},({rule:'规则模式',global:'全局模式',direct:'直连模式'}[mx.mode]||'模式待获取')),
-                E('span',{},mx.connections==null?'连接待获取':mx.connections+' 个连接')]),
-            E('div',{class:'jw-subscription'},[
-                E('div',{class:'jw-subscription-toolbar'},[
-                    E('div',{class:'jw-subscription-picker'},[E('span',{},'当前订阅'),profile,
-                        ...(account?.logged_in?[E('div',{class:'jw-subscription-account'},accountNodes)]:[])]),refresh]),
-                ...(!account?.logged_in?[E('div',{class:'jw-subscription-account jw-subscription-account-unavailable'},accountNodes)]:[]),
-                E('div',{class:'jw-subtle jw-subscription-result'+(result?.good?' jw-subscription-ok':''),role:'status','aria-live':'polite'},
-                    updating?'正在更新订阅与用量…':result?.text||''),
-                E('div',{class:'jw-quota'},[
-                    E('div',{class:'jw-quota-metrics'},[
-                        E('div',{class:'jw-quota-used'},[E('span',{},'已使用'),E('div',{},[E('strong',{},bytes(quota.used)),E('small',{},' / '+bytes(quota.total))])]),
-                        E('div',{},[E('span',{},'剩余流量'),E('strong',{},bytes(quota.remaining))]),
-                        E('div',{},[E('span',{},'订阅到期'),E('strong',{},quota.expires?new Date(quota.expires*1000).toLocaleDateString():'未知')])]),
-                    E('div',{class:'jw-meter'},[E('span',{style:'width:'+(quota.percent||0)+'%'})]),
-                    E('div',{class:'jw-quota-meta'},[
-                        E('span',{},quota.percent==null?'暂无订阅用量信息':'已用 '+quota.percent.toFixed(1)+'%'),
-                        E('span',{},quota.updated?'订阅更新于 '+new Date(quota.updated*1000).toLocaleString():'等待订阅提供方返回用量')])])]),
-            E('h4',{class:'jw-traffic-label'},'实时流量'),
-            E('div',{class:'jw-rates jw-proxy-rates'},[
-                E('div',{},[row('↓ 下载',bytes(mxRate.rx)+'/s'),graph(this.proxyHistory,['rx'],true)]),
-                E('div',{},[row('↑ 上传',bytes(mxRate.tx)+'/s'),graph(this.proxyHistory,['tx'],true)])]),
-            E('div',{class:'jw-actions jw-service-actions'},[
-                this.button('打开面板',()=>meowx.openDashboard(),readonly||!mx.running),
+        const direct=(this.mode||mx.mode)==='direct', group=this.proxies?.[this.group];
+        let name=group?.now;
+        for(let i=0;name&&this.proxies[name]?.now&&i<12;i++)name=this.proxies[name].now;
+        const history=this.proxies?.[name]?.history;
+        const delay=history?.[history.length-1]?.delay;
+        const art=scene(mx.running?this.exit:null);
+        const modeLabel={rule:'规则模式',global:'全局模式',direct:'直连模式'}[this.mode||mx.mode]||'模式未知';
+        const exit=mx.running?this.exit:null;
+        const exitButton=this.button(exit?'刷新':'检测出口',()=>this.queryExit(),readonly||!mx.running);
+        exitButton.title='通过 MeowX 查询 ipwho.is，显示该请求使用的出口';
+        const node=this.button(!data.meowx?'状态未知':!mx.running?'服务未运行':direct?'本地直连':name||'查看节点',()=>this.chooser('node'),
+            readonly||!mx.running||direct||!group||!this.groups.includes(this.group));
+        node.className='jw-node';
+        exitButton.className='jw-exit-button';
+        const modeButton=this.button(modeLabel+' ⌄',()=>this.chooser('mode'),readonly||!mx.running||!this.mode);
+        const menu=E('details',{class:'jw-more',open:this.menuOpen||null,toggle:e=>{if(e.target.isConnected)this.menuOpen=e.target.open;}},[
+            E('summary',{'aria-label':'更多操作'},'•••'),E('div',{},[
+                link('服务设置','admin','services','meowx'),link('运行日志','admin','status','syslog'),
                 this.button('重载',()=>this.serviceAction('reload'),readonly||!mx.running),
-                this.button('重启',()=>this.serviceAction('restart'),readonly),
-                link('服务设置','admin','services','meowx')])
-        ],'view/meowx/logo-light.png',E('div',{class:'jw-switch'},[E('span',{},'服务开关'),toggle,E('span',{},mx.running?'已开启':'已关闭')]));
+                this.button('重启',()=>this.serviceAction('restart'),readonly)])]);
+        const meowCard=E('section',{class:'jw-card jw-service jw-hero',
+            style:'--day:url("'+L.resource('johnny/home/art/'+art+'-day.avif')+'");--night:url("'+L.resource('johnny/home/art/'+art+'-night.avif')+'")'},[
+            E('div',{class:'jw-brand'},[E('img',{class:'jw-logo',src:L.resource('view/meowx/logo-light.png'),alt:''}),
+                E('h3',{},'MeowX'), badge(!data.meowx?'状态未知':mx.running?'运行中':'未运行',mx.running),toggle]),
+            E('div',{class:'jw-route'},[
+                E('small',{},(direct?'出站模式':this.group||'当前策略')+(mx.connections==null?'':' · '+mx.connections+' 个连接')),
+                E('div',{class:'jw-node-line'},[node,...(delay>0&&!direct&&mx.running?[E('span',{class:'jw-delay',title:'核心最近一次节点延迟记录'},delay+' ms')]:[])]),
+                E('div',{class:'jw-exit'},[
+                    ...(exit?[E('button',{type:'button',title:'显示或隐藏出口地址',click:()=>{this.masked=!this.masked;this.draw();}},
+                        (exit.country||'未知地区')+' · '+(this.masked?'••••••':exit.ip))]:[]),exitButton])]),
+            E('div',{class:'jw-actions jw-service-actions'},[
+                this.button('打开面板',()=>meowx.openDashboard(),readonly||!mx.running),modeButton,menu])
+        ]);
+        const subscriptionCard=E('section',{class:'jw-card jw-subscription jw-plan'},[
+            E('div',{class:'jw-between'},[E('h3',{},'订阅用量'),refresh]),
+            E('div',{class:'jw-plan-body'},[
+                E('div',{class:'jw-ring',style:'--used:'+(quota.percent||0)+'%'},[
+                    E('strong',{},quota.percent==null?'—':quota.percent.toFixed(1)+'%'),E('small',{},'已使用')]),
+                E('div',{class:'jw-subscription-picker'},[profile,
+                    row('已用',bytes(quota.used)),row('剩余',bytes(quota.remaining)),
+                    row('到期',quota.expires?new Date(quota.expires*1000).toLocaleDateString():'未知')])]),
+            E('div',{class:'jw-plan-foot'},[
+                E('small',{},quota.updated?'更新于 '+new Date(quota.updated*1000).toLocaleString():'等待用量更新'),
+                E('small',{},quota.total==null?'暂无订阅用量信息':'总量 '+bytes(quota.total))]),
+            E('div',{class:'jw-subscription-account'},accountNodes),
+            E('div',{class:'jw-subtle jw-subscription-result'+(result?.good?' jw-subscription-ok':''),role:'status','aria-live':'polite'},
+                updating?'正在更新订阅与用量…':result?.text||'')
+        ]);
         let cpu=null;
         const a=this.previous?.system?.cpu,b=system.cpu;
         if(a&&b&&b.total>a.total&&b.idle>=a.idle) cpu=Math.max(0,Math.min(100,100*(1-(b.idle-a.idle)/(b.total-a.total))));
-        const memory=system.memory||{}, used=memory.total!=null?memory.total-(memory.available??memory.free??0):null;
+        const memory=system.memory||{}, free=memory.available??memory.free;
+        const used=memory.total!=null&&free!=null?memory.total-free:null;
         const disk=String(system.storage||'').trim().split(/\s+/);
-        if(data.time!==this.statsTime&&cpu!=null){this.statHistory.push({cpu,memory:used});this.statHistory=this.statHistory.slice(-30);this.statsTime=data.time;}
+        const stat=(key,label,value)=>card(statTitle(key,label),[E('strong',{class:'jw-number'},value)]);
         const stats=E('div',{class:'jw-stats'},[
-            card(statTitle('cpu','CPU 使用率'),[E('strong',{class:'jw-number'},cpu==null?'—':cpu.toFixed(1)+'%'),graph(this.statHistory,['cpu'],true),E('p',{class:'jw-subtle'},system.model||'读取中')]),
-            card(statTitle('memory','内存'),[E('strong',{class:'jw-number'},bytes(used)),graph(this.statHistory,['memory'],true),E('p',{class:'jw-subtle'},'共 '+bytes(memory.total)+' · 使用 '+(memory.total?(used/memory.total*100).toFixed(0)+'%':'—'))]),
-            card(statTitle('disk','系统存储'),[E('strong',{class:'jw-number'},disk.length>4?bytes(+disk[2]*1024):'—'),E('div',{class:'jw-meter jw-storage-meter'},[E('span',{style:'width:'+(parseFloat(disk[4])||0)+'%'})]),E('p',{class:'jw-subtle'},disk.length>4?'共 '+bytes(+disk[1]*1024)+' · 使用 '+disk[4]:'读取中')]),
-            card(statTitle('clock','运行时间'),[E('strong',{class:'jw-number'},system.uptime==null?'—':Math.floor(system.uptime/86400)+' 天 '+Math.floor(system.uptime%86400/3600)+' 小时'),E('p',{class:'jw-subtle'},system.uptime==null?'读取中':'设备正在运行')])]);
+            stat('cpu','CPU',cpu==null?'—':cpu.toFixed(1)+'%'),
+            stat('memory','内存',bytes(used)+' / '+bytes(memory.total)),
+            stat('disk','存储',disk.length>4?bytes(+disk[2]*1024)+' / '+bytes(+disk[1]*1024):'—'),
+            stat('clock','运行时间',system.uptime==null?'—':Math.floor(system.uptime/86400)+' 天 '+Math.floor(system.uptime%86400/3600)+' 小时')]);
         const iface=(data.interfaces||[]).find(x=>x.name===this.interface)|| (data.interfaces||[]).find(x=>x.physical);
-        if(iface) this.interface=iface.name;
+        if(iface?.name!==this.interface){this.interface=iface?.name;this.history=[];this.historyTime=null;}
         const last=(this.previous?.interfaces||[]).find(x=>x.name===iface?.name);
         const rates=model.rates(last&&{...last,time:this.previous.time},iface&&{...iface,time:data.time});
         if(rates.rx!=null && data.time!==this.historyTime){this.history.push(rates);this.history=this.history.slice(-40);this.historyTime=data.time;}
         if(mxRate.rx!=null&&data.time!==this.proxyTime){this.proxyHistory.push(mxRate);this.proxyHistory=this.proxyHistory.slice(-30);this.proxyTime=data.time;}
-        const traffic=card('网络流量',[
-            E('select',{'aria-label':'流量网口',change:ev=>{this.interface=ev.target.value;this.history=[];this.draw();}},(data.interfaces||[]).filter(x=>x.physical).map(x=>E('option',{value:x.name,selected:x.name===this.interface||null},x.name))),
-            E('div',{class:'jw-rates'},[row('↓ 接收 · 蓝色',bytes(rates.rx)+'/s'),row('↑ 发送 · 紫色',bytes(rates.tx)+'/s')]),
-            E('div',{class:'jw-chart','aria-label':'最近流量记录'},[graph(this.history)]),
-            E('p',{class:'jw-subtle'},'按所选网口实时采样；订阅用量以提供方记录为准。')]);
-        const interfaces=card('网络接口',(data.interfaces||[]).map(x=>
-            row(x.name,({up:'已连接',down:'未连接',unknown:'状态未报告',dormant:'等待连接',lowerlayerdown:'下层链路未连接'}[x.state]||'状态未知'))));
+        const source=this.port?rates:mxRate, samples=this.port?this.history:this.proxyHistory;
+        const tab=(port,label)=>E('button',{type:'button','aria-pressed':String(!!this.port===port),click:()=>{this.port=port;this.draw();}},label);
+        const traffic=E('section',{class:'jw-card jw-live'},[
+            E('div',{class:'jw-between'},[E('h3',{},'实时流量'),E('div',{class:'jw-tabbar'},[
+                ...(this.port?[E('select',{'aria-label':'流量网口',change:ev=>{this.interface=ev.target.value;this.history=[];this.historyTime=null;this.draw();}},
+                    (data.interfaces||[]).filter(x=>x.physical).map(x=>E('option',{value:x.name,selected:x.name===this.interface||null},x.name)))]:[]),
+                tab(false,'代理'),tab(true,'网口')])]),
+            E('div',{class:'jw-rates jw-proxy-rates'},['rx','tx'].map((k,i)=>E('div',{},[
+                row(i?this.port?'↑ 发送':'↑ 上传':this.port?'↓ 接收':'↓ 下载',source[k]==null?'—':bytes(source[k])+'/s'),graph(samples,[k],true)])))
+        ]);
+        const interfaces=E('section',{class:'jw-card jw-summary'},[
+            E('div',{class:'jw-between'},[E('h3',{},'连接状态'),link('网络诊断','admin','network','diagnostics')]),
+            row('喵窝',this.mesh),row('白名单上报',this.white),
+            E('details',{open:this.showInterfaces||null,toggle:e=>{if(e.target.isConnected)this.showInterfaces=e.target.open;}},[
+                E('summary',{},'网络接口 · '+(data.interfaces||[]).filter(i=>i.state==='up').length+' / '+(data.interfaces||[]).length+' 已连接'),
+                ...(data.interfaces||[]).map(x=>row(x.name,({up:'已连接',down:'未连接',unknown:'状态未报告',dormant:'等待连接',lowerlayerdown:'下层链路未连接'}[x.state]||'状态未知')))])]);
         this.content.replaceChildren(
             ...(this.failure?[E('p',{class:'alert-message warning'},this.failure)]:[]),
-            ...(this.notice?[E('p',{class:'jw-subtle'},this.notice)]:[]),stats,
-            E('div',{class:'jw-grid jw-home-layout'},[meowCard,E('div',{class:'jw-home-column'},[traffic,interfaces])]),
+            ...(this.notice?[E('p',{class:'jw-subtle'},this.notice)]:[]),
+            E('div',{class:'jw-home-grid'},[meowCard,subscriptionCard,this.siteCard(data.sites||{},readonly||!mx.running),traffic,interfaces]),
+            stats,
             E('div',{class:'jw-shortcuts'},[shortcut('网络向导','设置地址与 DNS','router','admin','johnny-network'),shortcut('网络设置','高级网络配置','router','admin','network','network'),shortcut('日志查看','系统与服务日志','memory','admin','status','syslog'),shortcut('备份与更新','固件备份与系统更新','disk','admin','system','flash')])
         );
     },
     render: function(initial) {
-        this.data=initial.status;this.account=initial.account;this.history=[];this.proxyHistory=[];this.statHistory=[];this.content=E('div');
+        this.serviceTick=0;this.data=initial.status;this.account=initial.account;this.history=[];this.proxyHistory=[];this.content=E('div');
         if(this.poller) poll.remove(this.poller);
         this.poller=()=>this.refresh();poll.add(this.poller,5);this.draw();
-        return E('div',{class:'jw-page'},[E('link',{rel:'stylesheet',href:L.resource('johnny/johnny.css')+'?v='+encodeURIComponent(L.env?.resource_version||'development')}),
+        return E('div',{class:'jw-page jw-overview'},[E('link',{rel:'stylesheet',href:L.resource('johnny/johnny.css')+'?v='+encodeURIComponent(L.env?.resource_version||'development')}),
             E('div',{class:'jw-header'},[E('div',{},[E('h2',{},'设备概览'),E('p',{},'Johnnywrt'+(this.data?.system?.display_version?' '+this.data.system.display_version:'')+' · ImmortalWrt 25.12 · x86/64')]),link('网络向导','admin','johnny-network')]),this.content]);
     },
     handleSaveApply:null,handleSave:null,handleReset:null

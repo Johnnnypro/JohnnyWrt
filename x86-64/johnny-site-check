@@ -1,0 +1,39 @@
+#!/bin/sh
+# Started only by luci.johnny. Each worker writes one bounded, non-sensitive result.
+umask 077
+lock=/tmp/johnny-sites.lock
+trap 'rm -f "$lock"/*; rmdir "$lock"' EXIT
+port=$1
+case "$port" in ''|*[!0-9]*) exit 1;; esac
+check() {
+  curl -q --silent --compressed --proxy "http://127.0.0.1:$port" --noproxy "" \
+    --connect-timeout 4 --max-time 8 --max-filesize 4194304 \
+    -w '\nSITE_RESULT %{exitcode} %{http_connect} %{response_code} %{time_starttransfer} %header{cf-mitigated}\n' \
+    "https://$1/" | awk -v site="$1" -v brand="$2" '
+    !title && match($0, /<title[^>]*>[^<]+/) {title=tolower(substr($0,RSTART,RLENGTH))}
+    END {
+      if ($1 != "SITE_RESULT") { print site,"error 0 0"; exit }
+      if ($2 == 28) state="timeout"
+      else if ($3 != 200) state="proxy"
+      else if ($2 == 60 || $2 == 35) state="tls"
+      else if ($2 != 0) state="error"
+      else if ($6 == "challenge" || title ~ /just a moment|captcha|verify you are human/) state="challenge"
+      else if ($4 == 403 || $4 == 429 || $4 == 401) state="restricted"
+      else if ($4 >= 300 && $4 < 400) state="redirect"
+      else if ($4 == 200 && index(title,brand)) state="ok"
+      else if ($4 == 200) state="unknown"
+      else state="http"
+      print site,state,$4+0,int($5*1000+0.5)
+    }' > "$lock/$1"
+}
+check www.google.com google &
+check chatgpt.com chatgpt &
+check www.youtube.com youtube &
+check github.com github &
+check gemini.google.com gemini &
+check telegram.org telegram &
+wait
+{
+  date +%s
+  cat "$lock"/*
+} > /tmp/johnny-sites.new && mv /tmp/johnny-sites.new /tmp/johnny-sites

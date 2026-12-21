@@ -1,5 +1,5 @@
 'use strict';
-import { readfile, writefile, popen, glob, mkdir, rmdir } from 'fs';
+import { readfile, writefile, popen, glob, mkdir, rmdir, stat } from 'fs';
 import { cursor } from 'uci';
 import { connect } from 'ubus';
 import { load_profile } from '/etc/meowx/ucode/include.uc';
@@ -56,6 +56,42 @@ function meow() {
     } catch (e) { /* A stopped/unconfigured core must not break the other cards. */ }
     return result;
 }
+function proxy_port() {
+    if (!running('meowx')) return null;
+    let config = load_profile();
+    let port = int(config.port || config['mixed-port'] || 0);
+    return port > 0 && port <= 65535 ? port : null;
+}
+function site_status() {
+    let lines = split(trim(readfile('/tmp/johnny-sites') || ''), '\n');
+    let report = { busy: !!stat('/tmp/johnny-sites.lock'), time: int(shift(lines)), results: {} };
+    for (let line in lines) {
+        let parts = split(line, ' ');
+        if (length(parts) == 4)
+            report.results[parts[0]] = { state: parts[1], http: int(parts[2]), ms: int(parts[3]) };
+    }
+    return report;
+}
+function site_check() {
+    let port = proxy_port();
+    if (!port) return { error: '请先启动 MeowX 并启用 HTTP 或混合端口' };
+    let lock = '/tmp/johnny-sites.lock';
+    if (!mkdir(lock, 0700)) return { error: '正在检测，请稍候' };
+    if (system('(/usr/libexec/johnny-site-check ' + port + ' >/dev/null 2>&1 &)') != 0) {
+        rmdir(lock);
+        return { error: '无法启动检测' };
+    }
+    return { accepted: true };
+}
+function exit_info() {
+    let port = proxy_port();
+    if (!port) return { error: '请先启动 MeowX 并启用 HTTP 或混合端口' };
+    let data = decoded('curl -qfsS --noproxy "" --proxy http://127.0.0.1:' + port +
+        ' --connect-timeout 2 --max-time 5 --max-filesize 4096 "https://ipwho.is/?fields=success,ip,country_code,continent_code"');
+    if (!data?.success || !match(data.ip || '', /^[0-9A-Fa-f:.]{2,45}$/))
+        return { error: '出口查询失败，请稍后重试' };
+    return { ip: data.ip, country: data.country_code, continent: data.continent_code };
+}
 function lan_support() {
     let lan = bus('network.interface.lan', 'status');
     return { up: lan?.up == true, addresses: lan?.['ipv4-address'] || [], device: lan?.l3_device };
@@ -81,10 +117,12 @@ function status() {
         release: board.release?.description, uptime: info.uptime, memory: info.memory, load: info.load,
         cpu: { total, idle: (cpu[3] || 0) + (cpu[4] || 0) },
         storage: trim(command('df -Pk /overlay | tail -1') || '') }, interfaces,
-        meowx: meow(), lan: lan_support() };
+        meowx: meow(), lan: lan_support(), sites: site_status() };
 }
 return { 'luci.johnny': {
     status: { call: status },
+    site_check: { call: site_check },
+    exit_info: { call: exit_info },
     dashboard_defaults: { call: () => {
         let profile = load_profile();
         // Leave user-selected dashboard locations and dashboard types alone.

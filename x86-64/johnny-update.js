@@ -25,7 +25,7 @@ return baseclass.extend({
             'click': ui.createHandlerFn(this, 'action', 'download')}, '下载并校验');
         var flash = E('button', {'type': 'button', 'disabled': true, 'class': 'cbi-button cbi-button-apply', 'click': function() {
             ui.showModal('确认保留配置升级？', [
-                E('p', {}, '升级会暂时中断网络并重启。请先下载配置备份；网络、MeowX 和 ZeroTier 配置将保留，自行安装的软件包可能需要重装。'),
+                E('p', {}, '升级会暂时中断网络并重启。请先下载配置备份，并核对网络和 MeowX 等配置是否已纳入备份。自行安装的软件包可能需要重装。'),
                 E('a', {'href': L.url('admin/system/flash'), 'target': '_blank', 'rel': 'noopener'}, '打开配置备份页面'),
                 E('div', {'class': 'right'}, [
                     E('button', {'class': 'btn', 'click': ui.hideModal}, '取消'), ' ',

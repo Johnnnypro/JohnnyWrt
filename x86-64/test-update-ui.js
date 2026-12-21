@@ -64,6 +64,8 @@ test('flash requires a separate explicit confirmation', async () => {
     await t.component.render();
     t.button('保留配置升级').click();
     assert.equal(t.modals.length, 1);
+    assert.doesNotMatch(t.modals[0].contents[0].textContent, /ZeroTier/);
+    assert.match(t.modals[0].contents[0].textContent, /备份/);
     assert(!t.calls.includes('flash'));
     await t.button('确认升级并重启').click();
     assert.deepEqual(t.calls, ['status', 'flash', 'reconnect']);

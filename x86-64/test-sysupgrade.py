@@ -258,6 +258,15 @@ def retention_snapshot(client, paths, phase):
                 'file_metadata': run(client, 'ls -ln ' + ' '.join(paths)).splitlines(),
                 'pending_uci_keys': [line.partition('=')[0] for line in run(client, 'uci changes', sensitive=True).splitlines()
                                      if line.lstrip('-').startswith(('network.', 'dhcp.', 'firewall.', 'meowx.', 'zerotier.'))]}
+    # MeowX 0.4.9 adds one option at the end of an existing proxy section.
+    # Predict the only permitted byte change from the original fixture, never from the upgraded file.
+    marker = b"config proxy 'proxy'\n"
+    if (config.count(marker) == 1 and
+            'meowx.proxy.bypass_proxy_server' not in fields and 'meowx.proxy' in fields):
+        pos = config.find(b'\n\n', config.index(marker)) + 1
+        if pos:
+            migrated = config[:pos] + b"\toption bypass_proxy_server '1'\n" + config[pos:]
+            snapshot['meowx_with_bypass'] = hashlib.sha256(migrated).hexdigest()
     (image.parent / f'retention-{phase}.json').write_text(json.dumps(snapshot, indent=2))
     return snapshot
 
@@ -278,12 +287,19 @@ def assert_retained(baseline, current):
         expected_fields = {key: value for key, value in expected_fields.items()
                            if not key.startswith('zerotier.') and not any(key == name or key.startswith(name + '.') for name in names)}
         migrated = True
-    for mask in range(1, 8):
+    for mask in range(8):
+        if meowx not in changed:
+            break
         names = [name for i, name in enumerate(defaults) if mask & (1 << i)]
-        if meowx not in changed or current.get('meowx_before_defaults', {}).get(','.join(names)) != baseline['files'][meowx]:
+        digest = (current.get('meowx_before_defaults', {}).get(','.join(names)) if names
+                  else current['files'].get(meowx))
+        bypass = digest and digest == baseline.get('meowx_with_bypass')
+        if not bypass and digest != baseline['files'][meowx]:
             continue
         if any(k == 'meowx.' + name or k.startswith('meowx.' + name + '.') for name in names for k in expected_fields):
             continue
+        if bypass:
+            expected_fields['meowx.proxy.bypass_proxy_server'] = hashlib.sha256(b"'1'").hexdigest()
         changed.remove(meowx)
         for name in names:
             expected_fields['meowx.' + name] = hashlib.sha256(name.encode()).hexdigest()
@@ -296,7 +312,7 @@ def assert_retained(baseline, current):
         changed.remove(firewall)
         migrated = True
     assert not changed, 'Retained settings changed: ' + ', '.join(changed)
-    assert current['uci_fields'] == expected_fields, 'Retained UCI fields changed beyond the known disabled vendor defaults'
+    assert current['uci_fields'] == expected_fields, 'Retained UCI fields changed beyond the known vendor defaults'
     assert current['shadow_accounts'] == baseline['shadow_accounts'], 'Retained account hashes changed'
     assert not current['pending_uci_keys'], 'Pending configuration changes'
     return migrated
