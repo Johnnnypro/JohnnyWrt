@@ -527,6 +527,10 @@ return view.extend({
         const focused=document.activeElement;
         const controls='button,summary,select,a';
         const focusIndex=focused&&this.content.contains(focused)?Array.from(this.content.querySelectorAll(controls)).indexOf(focused):-1;
+        // Aurora scrolls the document on phones and may scroll #maincontent on desktop.
+        const main=this.content.isConnected&&this.content.closest('#maincontent');
+        const scroller=main?.scrollTop?main:document.scrollingElement;
+        const top=this.content.isConnected&&scroller?.scrollTop;
         this.content.replaceChildren(
             ...(this.failure?[E('p',{class:'alert-message warning'},this.failure)]:[]),
             ...(this.notice?[E('p',{class:'jw-subtle'},this.notice)]:[]),
@@ -537,8 +541,13 @@ return view.extend({
         if(focusIndex>=0){
             const next=this.content.querySelectorAll(controls)[focusIndex];
             if(next?.tagName===focused.tagName&&next.className===focused.className&&next.getAttribute('aria-label')===focused.getAttribute('aria-label')&&
-                (next.tagName==='SELECT'||next.textContent===focused.textContent))next.focus({preventScroll:true});
+                (next.tagName==='SELECT'||next.textContent===focused.textContent)){
+                const rect=next.getBoundingClientRect();
+                if(rect.bottom>0&&rect.top<document.scrollingElement.clientHeight)next.focus({preventScroll:true});
+            }
         }
+        // Correct synchronous jumps only. Never chase a later swipe or momentum scroll.
+        if(top>0&&scroller.scrollTop!==top)scroller.scrollTop=top;
     },
     render: function(initial) {
         this.serviceTick=0;this.data=initial.status;this.account=initial.account;this.history=[];this.proxyHistory=[];this.content=E('div');this.updated=E('small',{class:'jw-updated'});

@@ -68,6 +68,44 @@ test('homepage renders without account and keeps unavailable telemetry unknown',
     assert(t.nodes.some(n=>n.textContent.includes('尚未登录订阅账户')));
     assert(t.nodes.some(n=>n.textContent==='暂无订阅用量信息'));
 });
+test('homepage polling leaves offscreen controls alone and keeps visible keyboard focus',async()=>{
+    const t=setup('johnny-home.js'),v=t.view;
+    await v.render(await v.load());
+    const page=t.doc.scrollingElement={scrollTop:1098,clientHeight:664};
+    const main={scrollTop:0};
+    v.content.isConnected=true;
+    v.content.closest=()=>main;
+    v.content.contains=()=>true;
+    let top=-800,focuses=0;
+    const control=t.doc.activeElement={tagName:'BUTTON',className:'jw-node',textContent:'Tokyo',
+        getAttribute:()=>null,getBoundingClientRect:()=>({top,bottom:top+40}),
+        focus(){focuses++;page.scrollTop=0;}}; // Simulate a browser ignoring preventScroll.
+    v.content.querySelectorAll=()=>[control];
+    await t.polls[0]();
+    assert.equal(focuses,0);
+    assert.equal(page.scrollTop,1098);
+    top=280;page.scrollTop=320;
+    await t.polls[0]();
+    assert.equal(focuses,1);
+    assert.equal(page.scrollTop,320);
+});
+test('homepage restores a collapsed scroll position only during redraw, including nested theme scrolling',async()=>{
+    const t=setup('johnny-home.js'),v=t.view;
+    await v.render(await v.load());
+    const page=t.doc.scrollingElement={scrollTop:928},main={scrollTop:0};
+    v.content.isConnected=true;
+    v.content.closest=()=>main;
+    v.content.replaceChildren=()=>{page.scrollTop=main.scrollTop=0;};
+    await t.polls[0]();
+    assert.equal(page.scrollTop,928);
+    page.scrollTop=0;main.scrollTop=355;
+    await t.polls[0]();
+    assert.equal(main.scrollTop,355);
+    assert.equal(page.scrollTop,0);
+    main.scrollTop=0;
+    await t.polls[0]();
+    assert.equal(main.scrollTop,0);
+});
 test('homepage renders generic interfaces without the removed ZeroTier integration',async()=>{
     const t=setup('johnny-home.js');
     t.setStatus({system:{},interfaces:[{name:'eth0',state:'unknown'}]});
