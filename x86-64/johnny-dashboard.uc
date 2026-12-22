@@ -1,5 +1,5 @@
 'use strict';
-import { readfile, writefile, popen, glob, mkdir, rmdir, stat } from 'fs';
+import { readfile, writefile, popen, glob, mkdir, rmdir, stat, lstat, unlink } from 'fs';
 import { cursor } from 'uci';
 import { connect } from 'ubus';
 import { load_profile } from '/etc/meowx/ucode/include.uc';
@@ -22,9 +22,9 @@ function bus(object, method, args) {
     c.disconnect();
     return result;
 }
-function running(name) {
+function service_pid(name) {
     let instances = bus('service', 'list', { name })?.[name]?.instances;
-    for (let key, instance in instances || {}) if (instance.running) return true;
+    for (let key, instance in instances || {}) if (instance.running) return instance.pid;
     return false;
 }
 function pending(config) {
@@ -34,7 +34,8 @@ function pending(config) {
     return false;
 }
 function meow() {
-    let result = { running: running('meowx'), available: false, pending: pending('meowx') };
+    let pid = service_pid('meowx');
+    let result = { pid, running: !!pid, available: false, pending: pending('meowx') };
     try { result.operation = json(readfile('/tmp/johnny-meow-action.json') || 'null'); } catch (e) {}
     if (!result.running) return result;
     try {
@@ -56,8 +57,8 @@ function meow() {
     } catch (e) { /* A stopped/unconfigured core must not break the other cards. */ }
     return result;
 }
-function proxy_port() {
-    if (!running('meowx')) return null;
+function proxy_port(pid) {
+    if (!pid) return null;
     let config = load_profile();
     let port = int(config.port || config['mixed-port'] || 0);
     return port > 0 && port <= 65535 ? port : null;
@@ -73,7 +74,7 @@ function site_status() {
     return report;
 }
 function site_check() {
-    let port = proxy_port();
+    let port = proxy_port(service_pid('meowx'));
     if (!port) return { error: '请先启动 MeowX 并启用 HTTP 或混合端口' };
     let lock = '/tmp/johnny-sites.lock';
     if (!mkdir(lock, 0700)) return { error: '正在检测，请稍候' };
@@ -83,14 +84,46 @@ function site_check() {
     }
     return { accepted: true };
 }
-function exit_info() {
-    let port = proxy_port();
+function exit_info(req) {
+    let pid = service_pid('meowx'), port = proxy_port(pid);
     if (!port) return { error: '请先启动 MeowX 并启用 HTTP 或混合端口' };
-    let data = decoded('curl -qfsS --noproxy "" --proxy http://127.0.0.1:' + port +
-        ' --connect-timeout 2 --max-time 5 --max-filesize 4096 "https://ipwho.is/?fields=success,ip,country_code,continent_code"');
-    if (!data?.success || !match(data.ip || '', /^[0-9A-Fa-f:.]{2,45}$/))
-        return { error: '出口查询失败，请稍后重试' };
-    return { ip: data.ip, country: data.country_code, continent: data.continent_code };
+    let dir = '/tmp/johnny-exit';
+    mkdir(dir, 0700);
+    let info = lstat(dir);
+    if (info?.type != 'directory' || info.uid != 0 || info.mode != 0700 || length(req.args.route || '') > 4096)
+        return { error: '出口缓存不可用' };
+
+    // rpcd serializes these calls. Only the worker touches the temporary response.
+    let key = sprintf('%J', [pid, port, req.args.route]);
+    let same = readfile(dir + '/route') === key;
+    let now = time(), elapsed = now - (stat(dir + '/route')?.mtime || 0);
+    let raw = readfile(dir + '/result'), data, last = {};
+    if (same) {
+        try { last = json(readfile(dir + '/last') || '{}'); } catch (e) {}
+        try { data = json(raw || '{}'); } catch (e) {}
+        if (data?.success && type(data.ip) == 'string' && match(data.ip, /^[0-9A-Fa-f:.]{2,45}$/)) {
+            let stamp = stat(dir + '/result').mtime;
+            if (last.stamp != stamp || last.ip != data.ip) {
+                last = { ip: data.ip, country: match(data.country_code || '', /^[A-Z]{2}$/)?.[0],
+                    continent: match(data.continent_code || '', /^[A-Z]{2}$/)?.[0], stamp };
+                writefile(dir + '/last', sprintf('%J', last));
+            }
+        }
+        if (last.ip) last.age = now - last.stamp;
+    }
+    if (raw == null && elapsed >= 0 && elapsed < 8) return { ...last, busy: true };
+    if (same && !req.args.force && elapsed >= 0) {
+        if (data?.success && last.ip && data.ip === last.ip && last.age >= 0 && last.age < 300) return last;
+        if (elapsed < 60) return { ...last, error: '出口查询失败' };
+    }
+    if (!same) unlink(dir + '/last');
+    unlink(dir + '/result');
+    if (!writefile(dir + '/route', key) || system('(cd /tmp/johnny-exit && (umask 077; ' +
+        'curl -qfsS --noproxy "" --proxy http://127.0.0.1:' + port +
+        ' --connect-timeout 2 --max-time 5 --max-filesize 4096 "https://ipwho.is/?fields=success,ip,country_code,continent_code"' +
+        ' >next || : >next; mv next result) </dev/null >/dev/null 2>&1 &)') != 0)
+        return { ...last, error: '无法启动出口检测' };
+    return { ...last, busy: true };
 }
 function lan_support() {
     let lan = bus('network.interface.lan', 'status');
@@ -122,7 +155,7 @@ function status() {
 return { 'luci.johnny': {
     status: { call: status },
     site_check: { call: site_check },
-    exit_info: { call: exit_info },
+    exit_info: { args: { route: '', force: false }, call: exit_info },
     dashboard_defaults: { call: () => {
         let profile = load_profile();
         // Leave user-selected dashboard locations and dashboard types alone.

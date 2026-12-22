@@ -6,7 +6,8 @@ const model = new Function('baseclass', load('johnny-model.js'))({ extend: x => 
 function setup(file, readonly = false) {
     const nodes = [], calls = [], polls = [], modals = [], notifications=[];
     let account={logged_in:false},probe=async()=>({outcome:'passed',timestamp:100,elapsed_ms:12,device:'zt123'});
-    const storage={};
+    const storage={},doc={createElementNS:(_,tag)=>E(tag)};
+    let exit=async()=>({ip:"203.0.113.8",country:"JP",age:0});
     const connectivity=new Function('baseclass','localStorage',load('johnny-connectivity.js'))({extend:x=>x},{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v});
     let status = {time:1, system:{}, interfaces:[], meowx:{running:true}, zerotier:{node:{online:true},networks:[],lan:{}}};
     function E(tag, attrs = {}, children = []) {
@@ -17,6 +18,7 @@ function setup(file, readonly = false) {
         nodes.push(node); return node;
     }
     const rpc = {declare: spec => async (...args) => {calls.push([spec.method,...args]); if(status instanceof Error) throw status;
+        if(spec.method==='exit_info')return exit(...args);
         if(spec.method==='status') return status;
         if(spec.method==='panel_status') {if(account instanceof Error)throw account;return account;}
         if(spec.method==='probe') return probe(...args);
@@ -25,10 +27,10 @@ function setup(file, readonly = false) {
     const ui = {changes:{init:async()=>{},apply:async()=>{}},addNotification:(_,node)=>notifications.push(node.textContent),showModal:(title,content)=>modals.push([title,content]),hideModal(){}};
     const uci = {load:async()=>{},unload(){},get:()=>null,sections:()=>[],changes:async()=>({})};
     const meowx = {panelStatus:async()=>({logged_in:false}),panelProfile:async()=>({}),subscriptionName:s=>s.name,openDashboard:async()=>{}};
-    const view = new Function('view','rpc','uci','ui','poll','meowx','model','connectivity','E','L','navigator','document',load(file))(
+    const view = new Function('view','rpc','uci','ui','poll','meowx','model','connectivity','E','L','navigator','document','localStorage',load(file))(
         {extend:x=>x},rpc,uci,ui,{add:fn=>polls.push(fn),remove:fn=>polls.splice(polls.indexOf(fn),1)},meowx,model,connectivity,E,
-        {hasViewPermission:()=>!readonly,resource:x=>x,url:(...x)=>x.join('/')},{clipboard:{writeText:async()=>{}}},{createElementNS:(_,tag)=>E(tag)});
-    return {view,nodes,calls,polls,modals,uci,meowx,connectivity,notifications,setProbe:p=>probe=p,setAccount:a=>{account=a;meowx.panelStatus=async()=>a;},setStatus:s=>status=s,button:label=>nodes.findLast(n=>n.tag==='button' && (n.textContent===label||n['aria-label']===label))};
+        {hasViewPermission:()=>!readonly,resource:x=>x,url:(...x)=>x.join('/')},{clipboard:{writeText:async()=>{}}},doc,{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v});
+    return {view,nodes,calls,polls,modals,uci,meowx,connectivity,notifications,doc,storage,setExit:f=>exit=f,setProbe:p=>probe=p,setAccount:a=>{account=a;meowx.panelStatus=async()=>a;},setStatus:s=>status=s,button:label=>nodes.findLast(n=>n.tag==='button' && (n.textContent===label||n['aria-label']===label))};
 }
 function readyProbe(readonly=false){
     const t=setup('johnny-zerotier.js',readonly);
@@ -405,4 +407,50 @@ test('native mode and selector controls honor pending changes and group order',a
     await t.view.choose('node','Next','Route A');
     assert.equal(changes,1);
     assert(t.notifications.some(n=>n.includes('未保存')));
+});
+
+function exitPage(readonly=false){
+    const t=setup('johnny-home.js',readonly);
+    t.mx={running:true,available:true,pid:10,mode:'rule'};
+    t.setStatus({time:100,meowx:t.mx});
+    t.auto={now:'Tokyo'};
+    t.meowx.api=async(_,path)=>path==='/configs'?{mode:t.mx.mode}:
+        {proxies:{Main:{type:'Selector',now:'Auto',all:['Auto']},Auto:t.auto}};
+    t.queries=()=>t.calls.filter(([name])=>name==='exit_info');
+    t.open=async()=>{t.view.render(await t.view.load());await new Promise(resolve=>setTimeout(resolve,0));};
+    return t;
+}
+test('visible home checks only the exit automatically, masks it and allows manual refresh',async()=>{
+    const t=exitPage();await t.open();
+    assert.equal(t.queries().length,1);
+    assert.equal(t.view.exit.country,'JP');
+    assert(!t.nodes.some(n=>n.textContent.includes('203.0.113.8')));
+    t.button('显示出口 IP').click();assert(t.nodes.some(n=>n.textContent.includes('203.0.113.8')));
+    for(let i=0;i<12;i++)await t.polls[0]();
+    assert.equal(t.queries().length,1);
+    await t.button('刷新出口').click();assert.equal(t.queries()[1][2],true);
+    assert(!t.calls.some(([name])=>name==='site_check'));
+    t.view.exitDue=0;t.doc.hidden=true;await t.polls[0]();assert.equal(t.queries().length,2);
+    t.doc.hidden=false;await t.polls[0]();assert.equal(t.queries().length,3);
+});
+test('exit preference persists, manual check still works and readonly or stopped pages never check',async()=>{
+    const ro=exitPage(true);await ro.open();assert.equal(ro.queries().length,0);
+    const t=exitPage();t.mx.running=false;await t.open();assert.equal(t.queries().length,0);
+    t.mx.running=true;await t.polls[0]();assert.equal(t.queries().length,1);
+    t.button('自动检测出口').click();await t.open();assert.equal(t.queries().length,1);
+    assert.equal(t.button('自动检测出口')['aria-checked'],'false');
+    await t.button('刷新出口').click();assert.equal(t.queries().length,2);
+});
+test('late exit results cannot follow a nested node change, service restart or mode change',async()=>{
+    const t=exitPage();let finish;t.setExit(()=>new Promise(resolve=>finish=resolve));await t.open();
+    await t.polls[0]();assert.equal(t.queries().length,1);
+    t.auto.now='Seoul';t.setExit(async()=>({ip:'203.0.113.9',country:'KR',age:120}));
+    for(let i=0;i<6;i++)await t.polls[0]();
+    finish({ip:'203.0.113.8',country:'JP',age:0});await new Promise(setImmediate);
+    assert.equal(t.view.exit.country,'KR');assert(t.nodes.some(n=>n.textContent==='2 分钟前更新'));
+    t.setExit(async()=>{throw Error('offline');});await t.button('刷新出口').click();
+    assert.equal(t.view.exit.country,'KR');assert(t.nodes.some(n=>n.textContent.includes('已过期')));
+    t.setStatus({meowx:{...t.mx,pid:11}});await t.polls[0]();assert(!t.view.exit);
+    t.mx.mode='global';t.setStatus({meowx:{...t.mx,pid:11}});await t.polls[0]();
+    assert.equal(t.queries().length,5);
 });

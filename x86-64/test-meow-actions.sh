@@ -46,6 +46,29 @@ curl -sS --max-time 10 --noproxy '' --proxy http://127.0.0.1:17890 http://127.0.
 sleep 2
 ubus call luci.johnny status > /tmp/johnny-meow-status.json
 ucode -e 'import {readfile} from "fs";let m=json(readfile("/tmp/johnny-meow-status.json")).meowx;assert(m.rx>0);assert(m.tx>0);assert(m.mode=="rule");'
+# Exercise the shared exit cache without a public lookup, only in this disposable guest.
+mkdir -m 700 /tmp/johnny-exit
+ucode -e '
+import { writefile, unlink, rmdir } from "fs";
+import { connect } from "ubus";
+let bus=connect(), dir="/tmp/johnny-exit/";
+let query=route=>bus.call("luci.johnny","exit_info",{route,force:false});
+let mx=bus.call("luci.johnny","status",{}).meowx;
+assert(mx.pid>0 && mx.running);
+writefile(dir+"route",sprintf("%J",[mx.pid,17890,"A"]));
+assert(query("A").busy);
+writefile(dir+"result",sprintf("%J",{success:true,ip:"203.0.113.8",country_code:"JP",continent_code:"AS"}));
+let hit=query("A");
+assert(hit.ip=="203.0.113.8" && hit.country=="JP" && hit.continent=="AS" && hit.age>=0 && !hit.busy);
+writefile(dir+"result","{}");
+let failed=query("A");
+assert(failed.error && failed.ip==hit.ip);
+unlink(dir+"result");
+let changed=query("B");
+assert(changed.busy && !changed.ip);
+unlink(dir+"last");unlink(dir+"route");assert(rmdir(dir));
+'
+echo 'PASS: exit cache hit, pending worker, failed recheck and route isolation'
 # Use the actual proxy and RPC, but do not depend on public web pages in CI.
 test -x /usr/libexec/johnny-site-check
 test -s /www/luci-static/resources/johnny/home/art/world-day.avif
@@ -73,6 +96,7 @@ echo "PASS: MeowX site check, concurrent request guard and all six result record
 act reload done
 act restart done
 act stop done
+ubus call luci.johnny exit_info | grep -q error
 ubus call luci.johnny site_check | grep -q error
 test "$(uci get meowx.config.enabled)" = 0
 uci set meowx.config.profile='file:missing-johnny-test.yaml'
