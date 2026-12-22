@@ -454,3 +454,13 @@ test('late exit results cannot follow a nested node change, service restart or m
     t.mx.mode='global';t.setStatus({meowx:{...t.mx,pid:11}});await t.polls[0]();
     assert.equal(t.queries().length,5);
 });
+test('homepage uses the exit region without a city and one shared traffic chart',async()=>{
+    const t=setup('johnny-home.js');
+    await t.view.render(await t.view.load());
+    for(const [country,continent,label] of [['JP','AS','日本'],['HK','AS','香港'],['','EU','欧洲'],['','','全球']]){
+        t.view.exit={country,continent,ip:'203.0.113.1',city:'Tokyo'};
+        t.view.draw();
+        assert.equal(t.nodes.findLast(n=>n.tag==='button'&&n.className==='jw-node').textContent,label);
+    }
+    assert(t.nodes.some(n=>n.tag==='svg'&&n.class==='jw-graph'));
+});

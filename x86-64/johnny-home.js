@@ -28,6 +28,15 @@ function scene(exit) {
     return 'kr hk jp sg tw ph us de gb fr ca au cn mo my th vn id in nz nl ru tr it ch ae br ar'.split(' ').includes(key)?
         key:Object.hasOwn(continents,exit?.continent)?continents[exit.continent]:'world';
 }
+function regionName(exit) {
+    const code=exit?.country;
+    if(/^[A-Z]{2}$/.test(code)&&code!=='ZZ'){
+        const label={HK:'香港',MO:'澳门',TW:'台湾'}[code]||
+            (Intl.DisplayNames&&new Intl.DisplayNames('zh-CN',{type:'region',fallback:'none'}).of(code));
+        if(label)return label;
+    }
+    return {AF:'非洲',AS:'亚洲',EU:'欧洲',NA:'北美洲',SA:'南美洲',OC:'大洋洲',AN:'南极洲'}[exit?.continent]||'全球';
+}
 function bytes(n) {
     if (n == null || !Number.isFinite(+n)) return '—';
     const units=['B','KB','MB','GB','TB']; let i=0;
@@ -58,17 +67,18 @@ function refreshIcon(){
 function shortcut(label,description,symbol,...path){return link(E('span',{class:'jw-shortcut-content'},[icon(symbol),E('span',{},[E('strong',{},label),E('small',{},description)])]),...path);}
 function card(title,children,logo,extra) {return E('section',{class:'jw-card'+(logo?' jw-service':'')},[
     E('div',{class:'jw-card-title'},[...(logo?[E('img',{src:L.resource(logo),alt:'',class:'jw-logo'})]:[]),E('h3',{},title),...(extra?[extra]:[])]),...children]);}
-function graph(samples,keys=['rx','tx'],mini=false) {
+function graph(samples) {
     const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
     svg.setAttribute('viewBox','0 0 600 150');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('aria-hidden','true');
-    svg.setAttribute('class',mini?'jw-spark':'jw-graph');
+    svg.setAttribute('class','jw-graph');
     if(samples.length<2)return svg;
+    const keys=['rx','tx'];
     const peak=Math.max(1,...samples.flatMap(s=>keys.map(k=>Number(s[k])||0)))*1.15;
     keys.forEach(key=>{
         const points=samples.map((s,i)=>[(i/(samples.length-1)*600).toFixed(1),(145-(Number(s[key])||0)/peak*135).toFixed(1)]);
         const d='M'+points.map(p=>p.join(',')).join(' L');
         const fill=document.createElementNS(ns,'path'),line=document.createElementNS(ns,'path');
-        fill.setAttribute('d',d+' L600,150 L0,150 Z');fill.setAttribute('fill',key==='tx'?'#9970ff22':'#19b8fa28');
+        fill.setAttribute('d',d+' L600,150 L0,150 Z');fill.setAttribute('fill',key==='tx'?'#12aa9912':'#3069f721');
         line.setAttribute('d',d);line.setAttribute('fill','none');line.setAttribute('stroke',key==='tx'?'var(--jw-tx)':'var(--jw-rx)');line.setAttribute('stroke-width','2.5');line.setAttribute('vector-effect','non-scaling-stroke');
         svg.appendChild(fill);svg.appendChild(line);
     });return svg;
@@ -163,22 +173,21 @@ return view.extend({
             if(request===this.exitRequest){this.exitRequest=null;this.draw();}
         }
     },
-    exitLine(exit,disabled){
+    exitLine(exit,disabled,connections){
         const busy=!!this.exitRequest, minutes=Math.floor((Date.now()-this.exitTime)/60000);
         const status=busy?'检测中…':this.exitError?(exit?'检测失败 · 已过期':'出口检测失败'):
             !exit?'出口未检测':minutes>0?minutes+' 分钟前更新':'刚刚更新';
         const parts=[];
         if(exit){
             const ip=exit.ip, label=this.masked?'显示出口 IP':'隐藏出口 IP';
-            let region=exit.country||'未知地区';
-            if(/^[A-Z]{2}$/.test(region)&&Intl.DisplayNames)region=new Intl.DisplayNames('zh-CN',{type:'region'}).of(region);
             const masked=ip.includes(':')?'••••:…:'+ip.split(':').pop():'•••.•••.•••.'+ip.split('.').pop();
             parts.push(E('button',{type:'button',class:'jw-address',title:label,'aria-label':label,
-                click:()=>{this.masked=!this.masked;this.draw();}},[icon('pin'),E('span',{},region+' · '+(this.masked?masked:ip)),icon(this.masked?'eye':'hide')]));
+                click:()=>{this.masked=!this.masked;this.draw();}},[icon('pin'),E('span',{},this.masked?masked:ip),icon(this.masked?'eye':'hide')]));
         }
         parts.push(E('button',{type:'button',class:'jw-exit-button'+(busy?' jw-refreshing':''),disabled:disabled||busy||null,
             title:'通过 MeowX 查询 ipwho.is，仅代表本次请求的出口','aria-label':'刷新出口','aria-busy':String(busy),
             click:()=>this.syncExit(true)},[refreshIcon()]),E('small',{role:'status'},status));
+        if(connections!=null)parts.push(E('small',{},connections+' 个连接'));
         return E('div',{class:'jw-exit'},parts);
     },
     async checkSites(){
@@ -317,9 +326,10 @@ return view.extend({
         const art=scene(mx.running?this.exit:null);
         const modeLabel={rule:'规则模式',global:'全局模式',direct:'直连模式'}[this.mode||mx.mode]||'模式未知';
         const exit=mx.running?this.exit:null;
-        const node=this.button(!data.meowx?'状态未知':!mx.running?'服务未运行':direct?'本地直连':name||'查看节点',()=>this.chooser('node'),
+        const node=this.button(!data.meowx?'状态未知':!mx.running?'服务未运行':direct?'本地直连':regionName(exit),()=>this.chooser('node'),
             readonly||!mx.running||direct||!group||!this.groups.includes(this.group));
         node.className='jw-node';
+        node.setAttribute('title',name||'选择节点');
         const modeButton=this.button(modeLabel+' ⌄',()=>this.chooser('mode'),readonly||!mx.running||!this.mode);
         const menu=E('details',{class:'jw-more',open:this.menuOpen||null,toggle:e=>{if(e.target.isConnected)this.menuOpen=e.target.open;}},[
             E('summary',{'aria-label':'更多操作'},'•••'),E('div',{},[
@@ -338,9 +348,8 @@ return view.extend({
             E('div',{class:'jw-brand'},[E('img',{class:'jw-logo',src:L.resource('view/meowx/logo-light.png'),alt:''}),
                 E('h3',{},'MeowX'), badge(!data.meowx?'状态未知':mx.running?'运行中':'未运行',mx.running),toggle]),
             E('div',{class:'jw-route'},[
-                E('small',{},(direct?'出站模式':this.group||'当前策略')+(mx.connections==null?'':' · '+mx.connections+' 个连接')),
-                E('div',{class:'jw-node-line'},[node,...(delay>0&&!direct&&mx.running?[E('span',{class:'jw-delay',title:'核心最近一次节点延迟记录'},delay+' ms')]:[])]),
-                ...(mx.running?[this.exitLine(exit,readonly)]:[])]),
+                E('div',{class:'jw-node-line'},[...(art.length===2?[E('span',{class:'jw-code'},art.toUpperCase())]:[]),node,...(delay>0&&!direct&&mx.running?[E('span',{class:'jw-delay',title:'核心最近一次节点延迟记录'},delay+' ms')]:[])]),
+                ...(mx.running?[this.exitLine(exit,readonly,mx.connections)]:[])]),
             E('div',{class:'jw-actions jw-service-actions'},[
                 this.button('打开面板',()=>meowx.openDashboard(),readonly||!mx.running),modeButton,menu])
         ]);
@@ -385,7 +394,8 @@ return view.extend({
                     (data.interfaces||[]).filter(x=>x.physical).map(x=>E('option',{value:x.name,selected:x.name===this.interface||null},x.name)))]:[]),
                 tab(false,'代理'),tab(true,'网口')])]),
             E('div',{class:'jw-rates jw-proxy-rates'},['rx','tx'].map((k,i)=>E('div',{},[
-                row(i?this.port?'↑ 发送':'↑ 上传':this.port?'↓ 接收':'↓ 下载',source[k]==null?'—':bytes(source[k])+'/s'),graph(samples,[k],true)])))
+                row(i?this.port?'↑ 发送':'↑ 上传':this.port?'↓ 接收':'↓ 下载',source[k]==null?'—':bytes(source[k])+'/s')]))),
+            E('div',{class:'jw-chart'},graph(samples))
         ]);
         const interfaces=E('section',{class:'jw-card jw-summary'},[
             E('div',{class:'jw-between'},[E('h3',{},'连接状态'),link('网络诊断','admin','network','diagnostics')]),
@@ -398,7 +408,7 @@ return view.extend({
             ...(this.notice?[E('p',{class:'jw-subtle'},this.notice)]:[]),
             E('div',{class:'jw-home-grid'},[meowCard,subscriptionCard,this.siteCard(data.sites||{},readonly||!mx.running),traffic,interfaces]),
             stats,
-            E('div',{class:'jw-shortcuts'},[shortcut('网络向导','设置地址与 DNS','router','admin','johnny-network'),shortcut('网络设置','高级网络配置','router','admin','network','network'),shortcut('日志查看','系统与服务日志','memory','admin','status','syslog'),shortcut('备份与更新','固件备份与系统更新','disk','admin','system','flash')])
+            E('div',{class:'jw-shortcuts'},[shortcut('接口管理','查看 WAN 与 LAN 状态','router','admin','status','overview'),shortcut('网络设置','高级网络配置','router','admin','network','network'),shortcut('日志查看','系统与服务日志','memory','admin','status','syslog'),shortcut('备份与更新','固件备份与系统更新','disk','admin','system','flash')])
         );
     },
     render: function(initial) {
