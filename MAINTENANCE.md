@@ -615,3 +615,8 @@
 
 - 上版 1797929896 后续已合入 main 并发布。本版保留 36 组离线背景，使用 flag-icons 7.9.0 的 28 枚 SVG（MIT，见 home/icons/LICENSE.flag-icons）。旗帜与背景均由出口匹配，其他地区使用地球图标。只移除显示名称中匹配旗帜的两字母空格前缀，原名保留在选择器和悬停提示中。延迟在窄屏移到策略组行。出口地区回到 IP 行。
 - 新测试在旧代码复现仅显示地区，改后 106 项 Node 及源码检查通过。实测 42 组页面布局、32 组开关和按现行设计的 19 组订阅布局。旧的订阅同排断言仍与设计不符。虚拟机增加离线旗帜检查。未在用户设备刷机或运行 sysupgrade -T。
+
+### B 版正式发布 1797934093
+
+- [预检](https://github.com/Johnnnypro/JohnnyWrt/actions/runs/51026004959)和[构建 #24](https://github.com/Johnnnypro/JohnnyWrt/actions/runs/51029002309)成功。main 构建提交 24fe27a1b4fc51868e6fc31b8d0fe4da0f9c5f1c，[正式版](https://github.com/Johnnnypro/JohnnyWrt/releases/tag/Johnnywrt-ISO-25.12.2-1797934093)与上版同为 26.12.22，按标签末尾编号区分。虚拟机启动、SSH、两组保留配置升级、ISO 引导目录和内嵌镜像验证通过。
+- 已从公开地址下载并核对五个附件的 GitHub 摘要和 SHA256SUMS。升级包 SHA256 925702b2e8aee54b368a22425ca0e80c2158f84ac92a119ab2e76166807ef4f7，ISO SHA256 5c4ee4071708e6c24fc638bb1bba42a983cc67307d9dd48456751fbd194b1396。GPT 32/1024 MiB，SquashFS 后为全零填充。首页脚本、样式、28 枚旗帜及 72 张背景共 102 个文件与构建源码一致。未在实机刷写或校验。
