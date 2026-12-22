@@ -92,6 +92,9 @@ assert(!s.busy && s.time > 0 && length(s.results)==6);
 for (let h in ["www.google.com","chatgpt.com","www.youtube.com","github.com","gemini.google.com","telegram.org"])
     assert(s.results[h].state && s.results[h].state!="proxy");
 '
+ubus call luci.johnny site_check | grep -q cached
+test ! -d /tmp/johnny-sites.lock
+ubus call luci.johnny site_check '{"route":"invalid"}' | grep -q error
 rm -f /tmp/johnny-sites
 echo "PASS: MeowX site check, concurrent request guard and all six result records"
 act reload done

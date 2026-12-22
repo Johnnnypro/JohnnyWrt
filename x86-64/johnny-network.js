@@ -31,7 +31,7 @@ return view.extend({
         const forwarding=uci.sections('firewall','forwarding');
         const complex=devices.some(s=>s!==bridge&&s.type&&s.type!=='ethernet')
             || (bridge&&bridge.type!=='bridge')
-            || (bridge&&list(bridge.ports).some(p=>!ports.includes(p)&&p!=='dheth0'))
+            || (bridge&&list(bridge.ports).some(p=>!ports.includes(p)))
             || list(uci.get('network','lan','ipaddr')).length>1
             || list(lanZone?.network).some(n=>n!=='lan')
             || list(wanZone?.network).some(n=>!['wan','wan6'].includes(n))
@@ -44,7 +44,7 @@ return view.extend({
             || (wan&&!ports.includes(wan))
             || (uci.get('network','wan6','proto')&&!['dhcpv6','none'].includes(uci.get('network','wan6','proto')))
             || uci.sections('network','bridge-vlan').length>0;
-        return {ports,bridge:bridge?.['.name'],interfaces:interfaces.map(s=>s['.name']),complex,
+        return {ports,dhcp:uci.get('dhcp','lan'),bridge:bridge?.['.name'],interfaces:interfaces.map(s=>s['.name']),complex,
             pending:!!data.status.pending_network||Object.values(data.changes||{}).some(x=>x.length),
             lanZone:lanZone?.['.name'],wanZone:wanZone?.['.name'],
             lanWanForward:uci.sections('firewall','forwarding').some(s=>s.src==='lan'&&s.dest==='wan'&&s.enabled!=='0')};
@@ -81,7 +81,11 @@ return view.extend({
         this.draw();}},
         options.map(([value,label])=>E('option',{value,selected:value===this.values[key]||null},label)));},
     choices:function(key,options){return E('div',{class:'jw-choice-grid'},options.map(([value,label,description])=>E('label',{class:'jw-choice '+(this.values[key]===value?'jw-choice-selected':'')},[
-        E('input',{type:'radio',name:key,value,checked:this.values[key]===value||null,change:()=>{
+        E('input',{type:'radio',name:key,value,disabled:key==='role'&&value==='main'&&this.env.ports.length<2||null,checked:this.values[key]===value||null,change:()=>{
+            if(key==='role'){
+                if(value==='main')this.bypassPorts=[...this.values.lanPorts];
+                else if(this.bypassPorts)this.values.lanPorts=this.bypassPorts;
+            }
             this.values[key]=value;
             if(key==='role'&&value==='main')this.values.lanPorts=this.values.lanPorts.filter(p=>p!==this.values.wanPort);
             this.draw();}}),
@@ -95,19 +99,19 @@ return view.extend({
         const titles=['接入网口','地址与 DNS','确认应用'];
         const portInfo=E('div',{class:'jw-port-summary'},[icon('router'),E('span',{},(main?'WAN '+v.wanPort+' · LAN ':'接入网口 ')+v.lanPorts.join('、')),
             ...(this.step?[this.button('更改',()=>{this.step=0;this.draw();})]:[])]);
-        contents.push(E('div',{class:'jw-net-title'},[icon(this.step===1?'globe':'router'),E('div',{},[E('h3',{},titles[this.step]),E('p',{},this.step===1?'设置 JohnnyWrt 的管理地址和 DNS 服务器。':'设置路由模式与物理网口，应用前可预览变更。')]),
+        contents.push(E('div',{class:'jw-net-title'},[icon(this.step===1?'globe':'router'),E('div',{},[E('h3',{},this.step?titles[this.step]:'路由模式'),E('p',{},this.step===1?'设置 JohnnyWrt 的管理地址和 DNS 服务器。':'设置路由模式与物理网口，应用前可预览变更。')]),
             E('span',{class:'jw-role-badge'},main?'主路由':'旁路由')]),portInfo);
         if(this.step===0){
             contents.push(this.choices('role',[
-                ['bypass','旁路由','接入已有主路由，默认关闭 DHCP 服务。'],['main','主路由','作为上网网关，使用独立 WAN 和 LAN 网口。']]),E('hr'));
+                ['bypass','旁路由','接入已有主路由，默认关闭 DHCP 服务。'],['main','主路由',this.env.ports.length<2?'需独立 WAN 和 LAN 网口，当前仅检测到一个。':'作为上网网关，使用独立 WAN 和 LAN 网口。']]),E('hr'));
             if(main)contents.push(field('WAN 上网网口',this.select('wanPort',this.env.ports.map(p=>[p,p]))));
             contents.push(E('h4',{},main?'LAN 内网网口':'接入网口'),E('div',{class:'jw-port-options'},this.env.ports.map(p=>E('label',{class:'jw-port-option'},[
-                E('input',{type:'checkbox',checked:v.lanPorts.includes(p)||null,disabled:main&&p===v.wanPort||null,change:ev=>{
+                E('input',{type:'checkbox',checked:v.lanPorts.includes(p)||null,disabled:main&&p===v.wanPort||!main&&this.env.ports.length===1||null,change:ev=>{
                     v.lanPorts=ev.target.checked?[...v.lanPorts.filter(x=>x!==p),p]:v.lanPorts.filter(x=>x!==p);
                     this.draw();
                 }}),icon('router'),E('strong',{},p),E('small',{},this.data.status.interfaces.find(x=>x.name===p)?.state==='up'?'已连接':'未连接')]))));
             if(main&&this.env.ports.length<2)contents.push(E('p',{class:'alert-message warning'},'主路由需要独立 WAN 和 LAN 网口。单网口 VLAN 方案请使用高级设置。'));
-            contents.push(E('p',{class:'jw-subtle'},'复杂 VLAN 和 IPv6 可在原生网络设置中管理。'));
+            contents.push(E('p',{class:'jw-subtle'},'单网口 VLAN 和 IPv6 请使用原生网络设置。'));
         }else if(this.step===1){
             if(main)contents.push(E('h4',{},'WAN 上网方式'));
             contents.push(this.choices('protocol',[
@@ -130,7 +134,7 @@ return view.extend({
         }
         contents.push(E('div',{class:'jw-network-footer'},[
             E('a',{href:L.url('admin','network','network')},'打开原生网络设置 ↗'),E('div',{class:'jw-actions'},[
-            this.button('上一步',()=>{this.step--;this.draw();},this.step===0),
+            ...(this.step?[this.button('上一步',()=>{this.step--;this.draw();},false)]:[]),
             this.step<2?this.button(this.step===1?'预览变更 →':'下一步 →',()=>{
                 if(this.step===0){
                     if(main)v.lanPorts=v.lanPorts.filter(p=>p!==v.wanPort);
@@ -151,8 +155,10 @@ return view.extend({
         this.snapshot=this.networkSnapshot();
         const wan=uci.get('network','wan','device')||uci.get('network','wan','ifname');
         const dns=list(uci.get('network',wan?'wan':'lan','dns'));
+        const lanPorts=list(this.env.bridge?uci.get('network',this.env.bridge,'ports'):
+            uci.get('network','lan','device')||uci.get('network','lan','ifname')).filter(p=>this.env.ports.includes(p));
         this.values={role:wan?'main':'bypass',wanPort:wan||this.env.ports[1]||this.env.ports[0],
-            lanPorts:list(uci.get('network',this.env.bridge,'ports')).filter(p=>this.env.ports.includes(p)),protocol:uci.get('network',wan?'wan':'lan','proto')||'dhcp',
+            lanPorts:lanPorts.length||this.env.ports.length!==1||wan?lanPorts:[...this.env.ports],protocol:uci.get('network',wan?'wan':'lan','proto')||'dhcp',
             address:uci.get('network','lan','ipaddr')||'192.168.1.1',mask:uci.get('network','lan','netmask')||'255.255.255.0',
             gateway:uci.get('network','lan','gateway')||'',wanAddress:uci.get('network','wan','ipaddr')||'',wanMask:uci.get('network','wan','netmask')||'255.255.255.0',wanGateway:uci.get('network','wan','gateway')||'',
             username:uci.get('network','wan','username')||'',password:uci.get('network','wan','password')||'',
@@ -160,13 +166,12 @@ return view.extend({
         this.content=E('section',{class:'jw-card jw-network-form'});this.steps=E('div',{class:'jw-network-progress'});this.draw();
         const lan=data.status.lan||{},currentPorts=this.values.lanPorts.join('、');
         const sidebar=E('aside',{class:'jw-network-sidebar'},[
-            E('section',{class:'jw-card'},[E('div',{class:'jw-between'},[E('h3',{},'当前连接'),E('span',{class:'jw-badge '+(lan.up?'jw-good':'jw-muted')},lan.up?'已连接':'待检查')]),
-                E('div',{class:'jw-connection-diagram'},[E('div',{},[icon('computer'),E('span',{},'终端')]),E('i'),E('div',{},[icon('router'),E('span',{},wan?'JohnnyWrt':'主路由')]),E('i'),E('div',{},[icon('router'),E('span',{},wan?'上级网络':'JohnnyWrt')])]),
+            E('section',{class:'jw-card'},[E('div',{class:'jw-between'},[E('h3',{},'当前配置'),E('span',{class:'jw-badge '+(lan.up?'jw-good':'jw-muted')},lan.up?'已连接':'待检查')]),
+                row('路由模式',wan?'主路由':'旁路由'),row('DHCP 服务',this.values.dhcp?'已开启':'已关闭'),
                 row('接入网口',currentPorts),row('当前获取方式',({dhcp:'自动获取',static:'固定地址',pppoe:'宽带拨号'}[uci.get('network','lan','proto')]||'待获取')),
                 row('当前管理地址',(lan.addresses||[]).map(a=>a.address).join('、'))]),
             E('section',{class:'jw-card jw-protection'},[E('h3',{},[icon('shield'),'应用保护']),
-                ...[['先预览变更内容','在应用前显示将要修改的设置。'],['应用后确认连接','应用后按页面提示重新连接并确认。'],['未确认则恢复原设置','若在限定时间内未确认，将自动恢复原来的网络设置。']].map(([title,text])=>E('div',{},[
-                    E('span',{class:'jw-step-circle'},'✓'),E('div',{},[E('strong',{},title),E('p',{},text)])]))])]);
+                E('p',{},'应用前可预览变更。应用后请重新连接并确认，逾期未确认将自动恢复原设置。')])]);
         return E('div',{class:'jw-page jw-network-wizard'},[E('link',{rel:'stylesheet',href:L.resource('johnny/johnny.css')+'?v='+encodeURIComponent(L.env?.resource_version||'development')}),
             E('div',{class:'jw-header'},[E('div',{},[E('h2',{},'网络向导'),E('p',{},'设置主路由或旁路由的接入网口、管理地址和 DNS。')])]),
             ...(this.env.pending||this.env.complex?[E('p',{class:'alert-message warning'},this.env.pending?'请先应用或撤销已有设置，再重新打开向导。':'检测到自定义网络结构，请使用高级网络设置，以保留 VLAN 和现有接口。')]:[]),

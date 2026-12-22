@@ -17,7 +17,7 @@ function setup(state = 'idle', readonly = false) {
         showModal: (title, contents) => modals.push({ title, contents }),
         hideModal() {}, addNotification() {}, awaitReconnect: () => calls.push('reconnect')
     };
-    const fs = { exec: async (_, [action]) => { calls.push(action); return response; } };
+    const fs = { exec: async (_, [action,target]) => { if(action==='flash')assert.equal(target,'latest'); calls.push(action); return response; } };
     const L = { hasViewPermission: () => !readonly, url: path => path };
     const component = new Function('baseclass', 'fs', 'ui', 'poll', 'E', 'L', 'window', source)(
         { extend: value => value }, fs, ui, {
@@ -90,4 +90,12 @@ test('update source opens the independent JohnnyWrt release repository', async (
     const t=setup();await t.component.render();
     const source=t.nodes.find(n=>n.tag==='a'&&n.textContent==='Johnnnypro / JohnnyWrt');
     assert.equal(source?.href,'https://github.com/Johnnnypro/JohnnyWrt/releases');
+});
+test('an open confirmation expires on a new target or failed status read',async()=>{
+    for(const res of [{code:1},{code:0,stdout:JSON.stringify({state:'ready',latest:'newer'})}]){
+        const t=setup('ready');await t.component.render();t.button('保留配置升级').click();
+        const confirm=t.button('确认升级并重启');
+        t.setResponse(res);await t.polls[0]();assert(confirm.disabled);
+        await confirm.click();assert(!t.calls.includes('flash'));
+    }
 });

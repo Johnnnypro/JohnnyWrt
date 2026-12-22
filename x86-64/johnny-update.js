@@ -8,8 +8,8 @@ return baseclass.extend({
     load: function() {
         return fs.exec('/usr/libexec/johnny-update', ['status']);
     },
-    action: function(action) {
-        return fs.exec('/usr/libexec/johnny-update', [action]).then(function(res) {
+    action: function(action, target) {
+        return fs.exec('/usr/libexec/johnny-update', target ? [action, target] : [action]).then(function(res) {
             if (res.code !== 0) throw new Error(res.stderr || '更新操作失败');
         }).catch(function(e) {
             ui.addNotification(null, E('p', {}, e.message));
@@ -17,20 +17,23 @@ return baseclass.extend({
         });
     },
     render: function() {
-        var self = this, readonly = !L.hasViewPermission();
+        var ready, confirmButton, confirmTag, self = this, readonly = !L.hasViewPermission();
         var current = E('span', {}, '读取中…'), latest = E('span', {}, '尚未检查'), message = E('p');
         var check = E('button', {'type': 'button', 'disabled': true, 'class': 'cbi-button cbi-button-action',
             'click': ui.createHandlerFn(this, 'action', 'check')}, '检查更新');
         var download = E('button', {'type': 'button', 'disabled': true, 'class': 'cbi-button cbi-button-action',
             'click': ui.createHandlerFn(this, 'action', 'download')}, '下载并校验');
         var flash = E('button', {'type': 'button', 'disabled': true, 'class': 'cbi-button cbi-button-apply', 'click': function() {
+            if (!ready || readonly) return;
+            var target = confirmTag = ready;
             ui.showModal('确认保留配置升级？', [
-                E('p', {}, '升级会暂时中断网络并重启。请先下载配置备份，并核对网络和 MeowX 等配置是否已纳入备份。自行安装的软件包可能需要重装。'),
+                E('p', {}, '目标版本 ' + target + '。升级会暂时中断网络并重启。请先下载配置备份，并核对网络和 MeowX 等配置是否已纳入备份。自行安装的软件包可能需要重装。'),
                 E('a', {'href': L.url('admin/system/flash'), 'target': '_blank', 'rel': 'noopener'}, '打开配置备份页面'),
                 E('div', {'class': 'right'}, [
                     E('button', {'class': 'btn', 'click': ui.hideModal}, '取消'), ' ',
-                    E('button', {'class': 'btn cbi-button-apply', 'click': ui.createHandlerFn(self, function() {
-                        return self.action('flash').then(function() {
+                    confirmButton = E('button', {'class': 'btn cbi-button-apply', 'click': ui.createHandlerFn(self, function() {
+                        if (!ready || target !== ready || target !== confirmTag) return;
+                        return self.action('flash', target).then(function() {
                             ui.showModal('正在升级', [E('p', {'class': 'spinning'}, '请勿断电，等待设备重新上线…')]);
                             ui.awaitReconnect(window.location.host);
                         });
@@ -38,6 +41,15 @@ return baseclass.extend({
                 ])
             ]);
         }}, '保留配置升级');
+        function setReady(tag) {
+            ready = tag;
+            flash.disabled = !tag;
+            if (confirmButton && confirmTag !== tag) {
+                confirmTag = null;
+                confirmButton.disabled = true;
+                confirmButton.textContent = '状态已变化，请重新确认';
+            }
+        }
         function update(res) {
             if (res.code !== 0) throw new Error(res.stderr || '无法读取更新状态');
             var s = JSON.parse(res.stdout), busy = ['checking', 'downloading', 'flashing'].indexOf(s.state) >= 0;
@@ -47,12 +59,13 @@ return baseclass.extend({
             message.className = busy ? 'spinning' : '';
             check.disabled = readonly || busy;
             download.disabled = readonly || s.state !== 'available';
-            flash.disabled = readonly || s.state !== 'ready';
+            setReady(!readonly && s.state === 'ready' ? s.latest : null);
         }
         function refresh() {
             return self.load().then(update).catch(function(e) {
                 message.textContent = '在线更新暂时不可用：' + e.message;
-                check.disabled = download.disabled = flash.disabled = true;
+                check.disabled = download.disabled = true;
+                setReady(null);
             });
         }
         function row(title, content) {

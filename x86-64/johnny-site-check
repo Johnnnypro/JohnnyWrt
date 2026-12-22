@@ -35,5 +35,6 @@ check telegram.org telegram &
 wait
 {
   date +%s
+  printf '%s\n' "${2:-00000000}"
   cat "$lock"/*
 } > /tmp/johnny-sites.new && mv /tmp/johnny-sites.new /tmp/johnny-sites

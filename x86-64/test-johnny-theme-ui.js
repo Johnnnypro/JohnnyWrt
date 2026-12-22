@@ -39,7 +39,7 @@ test('theme page has no custom CSS access and reuses Argon only through an expli
 });
 function page(readonly=false){
  const values={luci:{main:{mediaurlbase:'/luci-static/aurora'},themes:{Aurora:'/luci-static/aurora',Argon:'/luci-static/argon',Bootstrap:'/luci-static/bootstrap'}},argon:{global:{mode:'normal'}}},calls=[],storage={};
- const uci={load:async()=>{},get:(c,s,k)=>k?values[c]?.[s]?.[k]:values[c]?.[s],sections:()=>[{'.name':'global'}],set:(c,s,k,v)=>{calls.push([c,s,k,v]);values[c][s][k]=v;},save:async()=>{if(uci.fail)throw Error('save error');},changes:async()=>({luci:[['set','main','mediaurlbase']]})};
+ const uci={load:async()=>{},get:(c,s,k)=>k?values[c]?.[s]?.[k]:values[c]?.[s],sections:()=>[{'.name':'global'}],set:(c,s,k,v)=>{calls.push([c,s,k,v]);values[c][s][k]=v;},save:async()=>{if(uci.fail)throw Error('save error');},changes:async()=>calls.length?{luci:[['set','main','mediaurlbase']]}:{}};
  function E(tag,attrs={},children=[]){return {tag,...attrs,children,textContent:typeof children==='string'?children:'',value:attrs.value||''};}
  const window={location:{}},ui={changes:{apply:async()=>calls.push('apply')},showModal:(title)=>calls.push(title),addNotification:()=>calls.push('error')};
  const v=new Function('view','uci','ui','appearance','E','L','localStorage','window',fs.readFileSync(__dirname+'/johnny-theme.js','utf8'))({extend:x=>x},uci,ui,load(),E,{hasViewPermission:()=>!readonly,resource:x=>x,url:()=>'/theme',require:async()=>({load:async()=>[],render:async()=>E('div')})},{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},window);
@@ -58,4 +58,8 @@ test('save applies the chosen installed theme and mode, failures stay visible',a
  const t=page();t.v.theme.value='/luci-static/argon';t.v.mode.value='light';await t.v.save();
  assert(t.calls.some(x=>Array.isArray(x)&&x.join('/')==='argon/global/mode/light'));assert(t.calls.includes('apply'));assert.equal(t.window.location.href,undefined,'native apply must finish before any navigation');
  const f=page();f.uci.fail=true;await f.v.save();assert.match(f.v.notice.textContent,/保存失败/);assert(!f.calls.includes('apply'));assert.equal(f.window.location.href,undefined);
+});
+test('theme changes do not apply staged network changes or retain failed browser preferences',async()=>{
+ const t=page();t.uci.changes=async()=>({network:[['set','lan','ipaddr']]});t.v.theme.value='/luci-static/argon';await t.v.save();assert(!t.calls.includes('apply'));assert.match(t.v.notice.textContent,/未应用/);
+ const f=page();f.uci.fail=true;f.v.mode.value='dark';await f.v.save();assert.notEqual(f.storage['aurora.theme'],'dark');
 });

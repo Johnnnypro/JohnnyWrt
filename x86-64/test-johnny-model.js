@@ -146,3 +146,11 @@ for(const ipv6 of [undefined,true,false])test(`role changes retain the published
     assert.deepEqual(b.deletes,[{config:'network',section:'wan'},{config:'network',section:'wan6'}]);
     assert.equal(b.updates.find(x=>x.config==='dhcp'&&x.section==='lan').values.ra,'disabled');
 });
+test('wizard preserves existing DHCP options and reports removed interfaces and invalid DNS',()=>{
+    const saved={start:'100',limit:'50',leasetime:'24h'};
+    const plan=model.networkPlan({...bypass,role:'main',wanPort:'eth1',protocol:'dhcp',address:'192.168.50.1'}, {...env,dhcp:saved});
+    const dhcp=plan.updates.find(x=>x.config==='dhcp').values;
+    for(const k in saved)assert.equal(dhcp[k],saved[k]);
+    assert.match(model.networkPlan(bypass,{...env,interfaces:['lan','wan','wan6']}).summary.join(' '),/删除.*wan.*wan6/i);
+    for(const ip of ['0.0.0.0','255.255.255.255'])assert.throws(()=>model.networkPlan({...bypass,dns:[ip]},env),/DNS/);
+});

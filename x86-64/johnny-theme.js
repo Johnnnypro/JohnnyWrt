@@ -32,12 +32,15 @@ return view.extend({
         if(!this.choices.some(choice=>choice.value===this.theme.value))return;
         this.busy=true;this.saveButton.disabled=true;
         try{
-            // A storage failure must be visible before changing the installed theme.
-            if(target.aurora)localStorage.setItem('aurora.theme',target.aurora);
+            if(Object.values(await uci.changes()).some(items=>items.length))
+                throw new Error('请先处理已有的未应用设置');
             uci.set('luci','main','mediaurlbase',target.media);
             if(target.argon)uci.set('argon',this.argonSection,'mode',target.argon);
             await uci.save();
             const changes=await uci.changes();
+            if(Object.entries(changes).some(([config,items])=>items.length&&config!=='luci'&&!(target.argon&&config==='argon')))
+                throw new Error('检测到其他未应用设置，请核对后再应用');
+            if(target.aurora)localStorage.setItem('aurora.theme',target.aurora);
             if(Object.values(changes).some(items=>items.length))ui.changes.apply(true);
             else window.location.reload();
         }catch(e){this.notice.textContent='保存失败：'+(e.message||String(e));}

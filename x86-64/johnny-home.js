@@ -10,7 +10,7 @@
 const getStatus = rpc.declare({object:'luci.johnny',method:'status',expect:{'':{}}});
 const getAccount = rpc.declare({object:'luci.meowx',method:'panel_status',expect:{'':{}}});
 const action = rpc.declare({object:'luci.johnny',method:'meow_action',params:['action'],expect:{'':{}}});
-const siteCheck=rpc.declare({object:'luci.johnny',method:'site_check',expect:{'':{}}});
+const siteCheck=rpc.declare({object:'luci.johnny',method:'site_check',params:['route','force'],expect:{'':{}}});
 const exitInfo=rpc.declare({object:'luci.johnny',method:'exit_info',params:['route','force'],expect:{'':{}}});
 const sites=[
     ['Google','www.google.com','google-color','未提交搜索请求。'],
@@ -190,12 +190,41 @@ return view.extend({
             click:()=>this.syncExit(true)},[refreshIcon()]),E('small',{role:'status'},status));
         return E('div',{class:'jw-exit'},parts);
     },
-    async checkSites(){
-        const r=await siteCheck();
+    siteRoute(){
+        const mx=this.data?.meowx;
+        if(!mx?.running||mx.operation?.state==='running')return '';
+        // A compact cache key, without sending subscription or node names to the status endpoint.
+        const route=JSON.stringify([mx.pid,uci.get('meowx','config','profile'),this.mode||mx.mode,this.mode==='direct'?[]:this.path]);
+        let key=2166136261;
+        for(let i=0;i<route.length;i++)key=Math.imul(key^route.charCodeAt(i),16777619);
+        return (key>>>0).toString(16).padStart(8,'0');
+    },
+    currentSites(){
+        const report=this.data?.sites||{},route=this.siteRoute(),age=this.data?.time-report.time;
+        const changed=!route||(report.route && report.route!==route);
+        if(changed||age>=900||age<0)return {busy:!!route&&report.busy,time:0,previous:report.time};
+        return report;
+    },
+    syncSites(){
+        const mx=this.data?.meowx,route=this.siteRoute(),report=this.currentSites();
+        if(report.time&&!report.busy){this.siteFailed=false;this.siteRetry=0;}
+        if(!route||!this.autoSites||!mx.available||mx.pending||this.busy||this.siteRequest||report.busy||report.time||
+            document.hidden||this.content.isConnected===false||!L.hasViewPermission())return;
+        if(route===this.siteAttempt&&Date.now()<this.siteRetry&&this.siteStamp===this.data.sites?.time)return;
+        this.siteStamp=this.data.sites?.time;
+        this.siteAttempt=route;this.siteRetry=Date.now()+60000;
+        this.siteRequest=this.checkSites(false).catch(()=>{this.siteFailed=true;}).finally(()=>{this.siteRequest=null;});
+    },
+    async checkSites(force=true){
+        const route=this.siteRoute();this.siteFailed=false;
+        const r=await siteCheck(route,force);
+        if(r?.accepted&&!r.cached&&route===this.siteRoute()&&this.data){this.data.sites={busy:true};this.draw();}
         if(!r?.accepted)throw new Error(r?.error||'无法启动站点检测');
     },
     siteCard(report,disabled) {
         const pending=report.busy, stamp=report.time?new Date(report.time*1000).toLocaleString():'尚未检测';
+        const info=pending?'检测中…':!this.data?.meowx?.running?'服务未运行':this.siteFailed?'检测失败':report.previous?'结果已过期':report.time?
+            '上次 '+new Date(report.time*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false}):stamp;
         const buttons=sites.map(([label,host,logo,scope])=>{
             const r=report.results?.[host], state=pending?'busy':r?.state||'empty';
             const text=outcomes[state]||'待确认';
@@ -210,7 +239,7 @@ return view.extend({
         });
         const check=this.button(pending?'检测中…':report.time?'重新检测':'立即检测',()=>this.checkSites(),disabled||pending);
         return E('section',{class:'jw-card jw-sites'},[
-            E('div',{},[E('h3',{},'站点检测'),E('small',{title:stamp},report.time?'上次 '+new Date(report.time*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false}):stamp)]),
+            E('div',{},[E('h3',{},'站点检测'),E('small',{title:stamp},info)]),
             E('div',{class:'jw-site-list'},buttons),check]);
     },
     load: async function() {
@@ -241,6 +270,9 @@ return view.extend({
             if(pending.meowx?.length || status.meowx?.pending)
                 throw new Error('请先应用或撤销 MeowX 未保存设置（包括其他登录页面）');
             if(status.meowx?.operation?.state==='running')throw new Error('MeowX 正在处理服务操作，请稍候');
+            if(status.meowx.subscription!=null && status.meowx.subscription!==section){
+                await this.reloadSubscriptions();throw new Error('当前订阅已变化，请核对后重新更新');
+            }
             const result=await meowx.refreshSubscription(section);
             const text=result?.busy?'订阅正在更新，请稍后重试':!result?.success?'更新失败，已保留上次订阅和用量':
                 result.applied===false?'订阅已下载，但应用失败；服务继续使用原配置':
@@ -277,15 +309,23 @@ return view.extend({
             this.previous=this.data; this.data=next;
             if(L.hasViewPermission()&&(!this.previous||next.meowx?.running!==this.previous.meowx?.running||
                 next.meowx?.pid!==this.previous.meowx?.pid||next.meowx?.available!==this.previous.meowx?.available||
+                next.meowx?.subscription!==this.previous.meowx?.subscription||
                 next.meowx?.mode!==this.previous.meowx?.mode||++this.serviceTick>=6)) {
                 this.serviceTick=0;
+                if(!this.busy&&next.meowx&&!next.meowx.pending){
+                    try {await this.reloadSubscriptions();} catch(e) {this.notice='订阅信息刷新失败，已保留上次用量';}
+                }
                 await this.loadServices();
             }
             const operation=next.meowx?.operation;
-            if(operation) this.notice=operation.state==='done'?'MeowX 操作已完成':operation.state==='failed'?'MeowX 操作失败，请查看服务日志':'MeowX 正在处理，请稍候…';
+            if(!next.meowx?.running||next.meowx.pid!==this.previous?.meowx?.pid){this.proxyHistory=[];this.proxyTime=null;}
+            if(operation?.state!==this.previous?.meowx?.operation?.state)this.noticeUntil=Date.now()+8000;
+            if(operation?.state==='running')this.notice='MeowX 正在处理，请稍候…';
+            else if(operation)this.notice=Date.now()<this.noticeUntil?
+                (operation.state==='done'?'MeowX 操作已完成':'MeowX 操作失败，请查看服务日志'):'';
             this.failure=null;
         } catch(e) {this.data=null;this.failure='状态读取失败，请检查连接后重试';}
-        this.syncExit();this.draw();
+        this.syncExit();this.syncSites();this.draw();
     },
     draw: function() {
         const data=this.data||{}, system=data.system||{}, mx=data.meowx||{};
@@ -294,7 +334,7 @@ return view.extend({
         const subscriptions=this.subscriptionSnapshot?.subscriptions ?? uci.sections('meowx','subscription');
         const subscription=subscriptions.find(s=>'subscription:'+s['.name']===current);
         const quota=model.quota(subscription||{}), account=this.account;
-        const mxRate=model.rates(this.previous && {...this.previous.meowx,time:this.previous.time},
+        const mxRate=model.rates(mx.running && this.previous && mx.pid===this.previous.meowx?.pid && {...this.previous.meowx,time:this.previous.time},
             {...mx,time:data.time});
         const profileName=subscription?meowx.subscriptionName(subscription):(current?'本地配置':'尚未选择订阅');
         const profile=E('select',{'aria-label':'当前订阅',title:profileName,disabled:readonly||mx.pending||null,change:ev=>{
@@ -344,6 +384,12 @@ return view.extend({
                         if(!this.autoExit){this.exitRequest=null;this.exitDue=0;}
                         this.syncExit();this.draw();
                     }},'自动检测出口'),
+                E('button',{type:'button',class:'cbi-button jw-auto-exit',role:'switch','aria-label':'自动检测站点',
+                    'aria-checked':String(this.autoSites),disabled:readonly||null,title:'首页可见时每 15 分钟通过 MeowX 检测六个公开首页',click:()=>{
+                        this.autoSites=!this.autoSites;
+                        try {localStorage.setItem('johnny.autoSites',String(this.autoSites));} catch(e) {}
+                        this.syncSites();this.draw();
+                    }},'站点检测 · 15 分钟'),
                 this.button('重载',()=>this.serviceAction('reload'),readonly||!mx.running),
                 this.button('重启',()=>this.serviceAction('restart'),readonly)])]);
         const meowCard=E('section',{class:'jw-card jw-service jw-hero',
@@ -354,7 +400,7 @@ return view.extend({
                 E('small',{class:'jw-selector'},selector),
                 E('div',{class:'jw-node-line'},[
                     flag?E('img',{class:'jw-flag',alt:regionName(exit),src:L.resource('johnny/home/icons/flag-'+art+'.svg')}):icon('globe'),node]),
-                ...(delay>0&&!direct&&mx.running?[E('span',{class:'jw-delay',title:'核心最近一次节点延迟记录'},delay+' ms')]:[]),
+                ...(!direct&&mx.running?[E('span',{class:'jw-delay',title:'核心最近一次节点延迟记录'},delay>0?delay+' ms':'未测')]:[]),
                 ...(mx.running?[this.exitLine(exit,readonly)]:[])]),
             E('div',{class:'jw-actions jw-service-actions'},[
                 this.button('打开面板',()=>meowx.openDashboard(),readonly||!mx.running),modeButton,menu])
@@ -406,30 +452,40 @@ return view.extend({
             E('div',{class:'jw-chart'},graph(samples)),
             E('div',{class:'jw-between jw-axis'},['60 秒前','45 秒','30 秒','15 秒','现在'].map(t=>E('small',{},t)))
         ]);
-        const reachable=sites.some(([,host])=>data.sites?.results?.[host]?.state==='ok');
+        const report=this.currentSites();
+        const reachable=sites.some(([,host])=>report.results?.[host]?.state==='ok');
         const interfaces=E('section',{class:'jw-card jw-summary'},[
             E('div',{class:'jw-between'},[E('h3',{},'连接状态'),link('网络诊断','admin','network','diagnostics')]),
             row('喵窝',this.mesh),row('白名单上报',this.white),
             E('details',{open:this.showInterfaces||null,toggle:e=>{if(e.target.isConnected)this.showInterfaces=e.target.open;}},[
                 E('summary',{},'网络接口 · '+(data.interfaces||[]).filter(i=>i.state==='up').length+' / '+(data.interfaces||[]).length+' 已连接'),
                 ...(data.interfaces||[]).map(x=>row(x.name,({up:'已连接',down:'未连接',unknown:'状态未报告',dormant:'等待连接',lowerlayerdown:'下层链路未连接'}[x.state]||'状态未知')))]),
-            row('互联网（站点检测）',data.sites?.busy?'检测中':!data.sites?.time?'尚未检测':reachable?'可访问':'未确认')]);
+            row('互联网（站点检测）',!mx.running?'服务未运行':report.busy?'检测中':!report.time?'待检测':reachable?'可访问':'未确认')]);
         this.updated.textContent=data.time?'上次刷新 '+new Date(data.time*1000).toLocaleTimeString():'';
+        const focused=document.activeElement;
+        const controls='button,summary,select,a';
+        const focusIndex=focused&&this.content.contains(focused)?Array.from(this.content.querySelectorAll(controls)).indexOf(focused):-1;
         this.content.replaceChildren(
             ...(this.failure?[E('p',{class:'alert-message warning'},this.failure)]:[]),
             ...(this.notice?[E('p',{class:'jw-subtle'},this.notice)]:[]),
-            E('div',{class:'jw-home-grid'},[meowCard,subscriptionCard,this.siteCard(data.sites||{},readonly||!mx.running),traffic,interfaces]),
+            E('div',{class:'jw-home-grid'},[meowCard,subscriptionCard,this.siteCard(report,readonly||!mx.running),traffic,interfaces]),
             stats,
             E('div',{class:'jw-shortcuts'},[shortcut('接口管理','查看 WAN 与 LAN 状态','router','admin','network','network'),shortcut('网络设置','配置接口与防火墙','router','admin','johnny-network'),shortcut('日志查看','系统与服务日志','memory','admin','status','syslog'),shortcut('备份与更新','固件备份与系统更新','disk','admin','system','flash')])
         );
+        if(focusIndex>=0){
+            const next=this.content.querySelectorAll(controls)[focusIndex];
+            if(next?.tagName===focused.tagName&&next.className===focused.className&&next.getAttribute('aria-label')===focused.getAttribute('aria-label')&&
+                (next.tagName==='SELECT'||next.textContent===focused.textContent))next.focus({preventScroll:true});
+        }
     },
     render: function(initial) {
         this.serviceTick=0;this.data=initial.status;this.account=initial.account;this.history=[];this.proxyHistory=[];this.content=E('div');this.updated=E('small',{class:'jw-updated'});
         if(this.poller) poll.remove(this.poller);
-        this.autoExit=true;this.resetExit();
+        this.autoSites=true;this.autoExit=true;this.resetExit();
+        try {this.autoSites=localStorage.getItem('johnny.autoSites')!=='false';} catch(e) {}
         try {this.autoExit=localStorage.getItem('johnny.autoExit')!=='false';} catch(e) {}
         this.poller=()=>this.refresh();poll.add(this.poller,5);this.draw();
-        setTimeout(()=>{if(this.syncExit())this.draw();},0);
+        setTimeout(()=>{this.syncSites();if(this.syncExit()||this.siteRequest)this.draw();},0);
         return E('div',{class:'jw-page jw-overview'},[E('link',{rel:'stylesheet',href:L.resource('johnny/johnny.css')+'?v='+encodeURIComponent(L.env?.resource_version||'development')}),
             E('div',{class:'jw-header'},[E('div',{},[E('h2',{},'设备概览'),E('p',{},'Johnnywrt'+(this.data?.system?.display_version?' '+this.data.system.display_version:'')+' · ImmortalWrt 25.12 · x86/64')]),this.updated,link('网络向导','admin','johnny-network')]),this.content]);
     },

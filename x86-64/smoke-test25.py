@@ -85,6 +85,7 @@ test ! -e /lib/upgrade/keep.d/johnny-theme
 test ! -e /usr/lib/lua/luci/controller/quickstart.lua
 test ! -e /usr/lib/lua/luci/controller/store.lua
 sh /tmp/test-dashboard-api.sh
+JOHNNY_CURRENT_UPDATER=1 sh /tmp/test-update-metadata.sh
 sh /tmp/test-quickstart.sh
 johnny_connectivity_snapshot before-meowx
 sh /tmp/test-meow-actions.sh
@@ -151,7 +152,7 @@ if signal_probe:
 plans = image.parent / 'network-test-plans.json'
 subprocess.run(['node', str(Path(__file__).with_name('network-test-plans.js')), str(plans)], check=True)
 inputs = [(name, Path(__file__).with_name(name)) for name in
-          ('test-ui-layout.sh', 'test-dashboard-api.sh', 'test-meow-actions.sh', 'test-network-apply.uc', 'test-johnny-probe.sh', 'test-johnny-probe.uc', 'test-quickstart.sh', 'test-johnny-nat-diagnostics.sh', 'test-subscription-refresh.sh', 'test-dashboard-defaults.sh', 'test-procd-startup.sh')]
+          ('test-ui-layout.sh', 'test-update-metadata.sh', 'test-dashboard-api.sh', 'test-meow-actions.sh', 'test-network-apply.uc', 'test-johnny-probe.sh', 'test-johnny-probe.uc', 'test-quickstart.sh', 'test-johnny-nat-diagnostics.sh', 'test-subscription-refresh.sh', 'test-dashboard-defaults.sh', 'test-procd-startup.sh')]
 inputs.append(('johnny-network-plans.json', plans))
 for name, source in inputs:
     content = source.read_text(encoding='utf-8').rstrip('\n') + '\n'

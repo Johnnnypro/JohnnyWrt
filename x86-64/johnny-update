@@ -12,6 +12,7 @@ chmod 700 "$work"
 current=$(cat /rom/etc/johnnywrt-release 2>/dev/null || echo unknown)
 latest=''
 available=0
+operation=${1:-status}
 
 state() {
     json_init
@@ -26,20 +27,25 @@ state() {
 }
 fail() {
     # Free a failed/partial download before writing status on a RAM-backed /tmp.
-    rm -f "$work/ready" "$work/$image.part" "$work/$image"
+    if [ "${operation:-}" = worker-download ]; then
+        rm -f "$work/$image.part" "$work/SHA256SUMS.part"
+    elif [ "${operation:-}" != worker-check ]; then
+        rm -f "$work/ready" "$work/$image.part" "$work/$image"
+    fi
     state error "$1"
     exit 1
 }
 fetch() { curl -fLsS --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 45 --retry 2 "$1" -o "$2"; }
 validate_metadata() {
+    metadata=${1:-$work/firmware.json}
     . /etc/openwrt_release
     [ "$DISTRIB_TARGET" = x86/64 ] || fail '仅支持 x86/64'
     [ "$(ubus call system board | jsonfilter -e '@.rootfs_type')" = squashfs ] || fail '仅支持 SquashFS 系统'
-    target=$(jsonfilter -i "$work/firmware.json" -e '@.target')
-    format=$(jsonfilter -i "$work/firmware.json" -e '@.format')
-    version=$(jsonfilter -i "$work/firmware.json" -e '@.version')
-    release=$(jsonfilter -i "$work/firmware.json" -e '@.tag')
-    root_mb=$(jsonfilter -i "$work/firmware.json" -e '@.rootfs_mb')
+    target=$(jsonfilter -i "$metadata" -e '@.target')
+    format=$(jsonfilter -i "$metadata" -e '@.format')
+    version=$(jsonfilter -i "$metadata" -e '@.version')
+    release=$(jsonfilter -i "$metadata" -e '@.tag')
+    root_mb=$(jsonfilter -i "$metadata" -e '@.rootfs_mb')
     [ "$target" = x86/64 ] && [ "$format" = squashfs-combined-efi ] && [ "$release" = "$latest" ] || fail '固件格式或发布信息不匹配'
     case "$DISTRIB_RELEASE:$version" in 25.12.*:25.12.*) ;; *) fail '跨系统大版本请使用手动升级并检查迁移说明' ;; esac
     case "$root_mb" in 1024|2048|3072|4096) ;; *) fail '固件分区大小无效' ;; esac
@@ -60,37 +66,45 @@ check() {
     if printf '%s\n' "$current" | grep -Eq '^Johnnywrt-ISO-25\.12\.[0-9]+-[0-9]+$'; then
         [ "${latest##*-}" -gt "${current##*-}" ] || { state current '当前版本不早于仓库发布'; return; }
     fi
-    fetch "$repo/releases/download/$latest/firmware.json" "$work/firmware.json" || fail '该发布没有在线升级信息，请使用手动升级'
-    validate_metadata
+    fetch "$repo/releases/download/$latest/firmware.json" "$work/candidate.json" || fail '该发布没有在线升级信息，请使用手动升级'
+    validate_metadata "$work/candidate.json"
+    if [ -s "$work/$image" ] && [ -s "$work/firmware.json" ] && [ "$(cat "$work/ready" 2>/dev/null)" = "$latest" ]; then
+        state ready '此版本已下载并校验，升级前将再次验证'
+        return
+    fi
     available=1
     state available '发现兼容版本，可以下载并校验'
 }
 verify_image() {
-    expected=$(awk -v name="$image" '$2 == name {print $1}' "$work/SHA256SUMS")
+    local file="$work/$image${1:-}"
+    expected=$(awk -v name="$image" '$2 == name {print $1}' "$work/SHA256SUMS${1:-}")
     printf '%s\n' "$expected" | grep -Eq '^[0-9a-f]{64}$' || fail '缺少有效的固件校验值'
-    actual=$(sha256sum "$work/$image" | cut -d ' ' -f 1)
+    actual=$(sha256sum "$file" | cut -d ' ' -f 1)
     [ "$actual" = "$expected" ] || fail '固件 SHA256 校验失败'
     # x86 sysupgrade -T accepts changed partition tables; prohibit those here.
     . /lib/upgrade/common.sh
     export_bootdevice && export_partdevice diskdev 0 || fail '无法确认升级磁盘'
     get_partitions "/dev/$diskdev" johnny-live || fail '无法读取当前分区表'
-    get_image_dd "$work/$image" of="$work/image.bs" count=63 bs=512b || fail '无法读取固件分区表'
+    get_image_dd "$file" of="$work/image.bs" count=63 bs=512b || fail '无法读取固件分区表'
     get_partitions "$work/image.bs" johnny-image || fail '无法解析固件分区表'
     [ -s /tmp/partmap.johnny-live ] && [ -s /tmp/partmap.johnny-image ] || fail '分区表为空'
     difference=$(grep -F -x -v -f /tmp/partmap.johnny-live /tmp/partmap.johnny-image || true)
     rm -f "$work/image.bs" /tmp/partmap.johnny-live /tmp/partmap.johnny-image
     [ -z "$difference" ] || fail '固件分区位置或大小与当前磁盘不同，已拒绝自动升级'
-    sysupgrade -T "$work/$image" > "$work/validation.log" 2>&1 || fail '系统固件兼容性检查失败，请勿强制升级'
+    sysupgrade -T "$file" > "$work/validation.log" 2>&1 || fail '系统固件兼容性检查失败，请勿强制升级'
 }
 download() {
     check
     [ "$available" = 1 ] || return
     state downloading '正在下载并校验固件，请勿关闭路由器…'
-    fetch "$repo/releases/download/$latest/SHA256SUMS" "$work/SHA256SUMS" || fail '下载校验文件失败'
+    fetch "$repo/releases/download/$latest/SHA256SUMS" "$work/SHA256SUMS.part" || fail '下载校验文件失败'
     curl -fLsS --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 900 --max-filesize 536870912 --retry 2 \
         "$repo/releases/download/$latest/$image" -o "$work/$image.part" || fail '固件下载失败，请检查网络和可用内存'
+    verify_image .part
+    rm -f "$work/ready"
+    mv "$work/candidate.json" "$work/firmware.json"
+    mv "$work/SHA256SUMS.part" "$work/SHA256SUMS"
     mv "$work/$image.part" "$work/$image"
-    verify_image
     printf '%s\n' "$latest" > "$work/ready"
     state ready '下载与校验通过。确认后将保留配置升级并重启'
 }
@@ -100,7 +114,7 @@ case "${1:-status}" in
         ;;
     check|download)
         mkdir "$work/lock" 2>/dev/null || { echo '另一个更新操作正在进行' >&2; exit 1; }
-        rm -f "$work/ready" "$work/$image" "$work/$image.part"
+        rm -f "$work/$image.part"
         state checking '正在准备…'
         (trap '' HUP; "$0" "worker-$1") > "$work/worker.log" 2>&1 </dev/null &
         ;;
@@ -121,6 +135,10 @@ case "${1:-status}" in
         trap 'rmdir "$work/lock"' EXIT
         [ -s "$work/ready" ] || fail '请先下载并校验固件'
         latest=$(cat "$work/ready")
+        if [ -z "${2:-}" ] || [ "$2" != "$latest" ]; then
+            echo '待升级版本已变化，请重新确认' >&2
+            exit 1
+        fi
         validate_metadata
         verify_image
         rm -f "$work/ready"

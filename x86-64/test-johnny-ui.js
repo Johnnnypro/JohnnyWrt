@@ -340,7 +340,7 @@ test('network wizard changes role and previews without adding IPv6 controls or p
     assert(!t.view.plan.updates.some(x=>Object.hasOwn(x.values,'ipv6')));
 });
 
-test('home checks sites only on request, respecting write access and current state',async()=>{
+test('manual checks remain available without automatic controller readiness',async()=>{
     const t=setup('johnny-home.js');
     await t.view.render(await t.view.load());
     await t.polls[0]();
@@ -421,7 +421,7 @@ function exitPage(readonly=false){
     t.open=async()=>{t.view.render(await t.view.load());await new Promise(resolve=>setTimeout(resolve,0));};
     return t;
 }
-test('visible home checks only the exit automatically, masks it and allows manual refresh',async()=>{
+test('visible home checks the exit independently, masks it and allows manual refresh',async()=>{
     const t=exitPage();await t.open();
     assert.equal(t.queries().length,1);
     assert.equal(t.view.exit.country,'JP');
@@ -430,7 +430,7 @@ test('visible home checks only the exit automatically, masks it and allows manua
     for(let i=0;i<12;i++)await t.polls[0]();
     assert.equal(t.queries().length,1);
     await t.button('刷新出口').click();assert.equal(t.queries()[1][2],true);
-    assert(!t.calls.some(([name])=>name==='site_check'));
+    assert.equal(t.calls.filter(([name])=>name==='site_check').length,1);
     t.view.exitDue=0;t.doc.hidden=true;await t.polls[0]();assert.equal(t.queries().length,2);
     t.doc.hidden=false;await t.polls[0]();assert.equal(t.queries().length,3);
 });
@@ -477,4 +477,48 @@ test('node card shows the real selector, exit flag, masked region and current de
     assert(t.nodes.some(n=>n.tag==='svg'&&n.class==='jw-graph'));
     for(const file of fs.readdirSync(__dirname+'/home/art').filter(f=>/^[a-z]{2}-day/.test(f)))
         assert(fs.existsSync(__dirname+'/home/icons/flag-'+file.slice(0,2)+'.svg'));
+});
+test('visible site checks share fresh results, expire at 15 min and follow the route',async()=>{
+    const t=exitPage(),checks=()=>t.calls.filter(([name])=>name==='site_check');
+    await t.open();assert.equal(checks().length,1);
+    const key=checks()[0][1];assert.match(key,/^[a-f0-9]{8}$/);assert.equal(checks()[0][2],false);
+    const report={time:100,route:key,results:{'www.google.com':{state:'ok',http:200,ms:72}}};
+    const tick=async time=>{t.setStatus({time,meowx:t.mx,sites:report});await t.polls[0]();};
+    await tick(999);assert.equal(checks().length,1);
+    t.doc.hidden=true;await tick(1000);assert.equal(checks().length,1);
+    t.doc.hidden=false;await tick(1001);assert.equal(checks().length,2);
+    t.auto.now='Paris';for(let i=0;i<6;i++)await tick(1002+i);
+    assert.equal(checks().length,3);assert.notEqual(checks()[2][1],key);
+    assert.equal(t.view.currentSites().time,0);
+    t.mx.running=false;await tick(2000);assert.equal(checks().length,3);assert.equal(t.view.currentSites().time,0);
+});
+test('auto sites can be disabled independently of manual checks, pending operations and read-only views',async()=>{
+    for(const flag of ['readonly','hidden','busy','unavailable','disabled']){
+        const t=exitPage(flag==='readonly');t.doc.hidden=flag==='hidden';
+        if(flag==='disabled')t.storage['johnny.autoSites']='false';
+        if(flag==='unavailable')t.mx.available=false;
+        if(flag==='busy')t.setStatus({meowx:t.mx,sites:{busy:true}});
+        await t.open();assert(!t.calls.some(c=>c[0]==='site_check'),flag);
+        if(flag==='disabled'){await t.button('立即检测').click();assert(t.calls.some(c=>c[0]==='site_check'&&c[2]));}
+    }
+});
+test('direct ports are selected, single port mode is guarded and toggling roles retains LAN',async()=>{
+    const t=setup('johnny-network.js');t.uci.get=(c,s,k)=>s==='lan'&&k==='device'?'eth0':null;
+    t.setStatus({interfaces:[{name:'eth0',physical:true}]});await t.view.render(await t.view.load());
+    assert.deepEqual(t.view.values.lanPorts,['eth0']);assert(t.nodes.findLast(n=>n.value==='main').disabled);
+    t.setStatus({interfaces:[{name:'eth0',physical:true},{name:'eth1',physical:true}]});await t.view.render(await t.view.load());
+    t.view.values.lanPorts=['eth0','eth1'];for(const role of ['main','bypass'])t.nodes.findLast(n=>n.value===role).change();
+    assert.deepEqual(t.view.values.lanPorts,['eth0','eth1']);
+});
+test('polling discards prior proxy samples on stop and reloads externally switched subscriptions',async()=>{
+    const t=subscriptionPage();let cached='demo';t.uci.get=()=>`subscription:${cached}`;
+    t.uci.load=async()=>{cached='second';};
+    await t.view.render({status:{time:1,meowx:{running:true,pid:1,subscription:'demo',rx:1,tx:1}}});
+    t.setStatus({time:6,meowx:{running:true,pid:1,subscription:'second',rx:11,tx:11}});
+    await t.polls[0]();assert.equal(cached,'second');assert.equal(t.view.proxyHistory.length,1);
+    t.setStatus({time:11,meowx:{running:false}});await t.polls[0]();assert.equal(t.view.proxyHistory.length,0);
+});
+test('wizard leaves unrecognized bridge members for advanced settings',()=>{
+    const t=setup('johnny-network.js');t.uci.sections=(c,type)=>c==='network'&&type==='device'?[{'.name':'bridge',name:'br-lan',type:'bridge',ports:['eth0','dheth0']}]:[];
+    assert(t.view.environment({status:{interfaces:[{physical:true,name:'eth0'}]},changes:{}}).complex);
 });

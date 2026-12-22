@@ -74,7 +74,10 @@ return baseclass.extend({
         if (!['dhcp', 'static', ...(main ? ['pppoe'] : [])].includes(input.protocol)) throw new Error('不支持的地址获取方式');
         const dns = input.dns || [];
         if (!Array.isArray(dns) || dns.length > 3) throw new Error('DNS 地址最多填写三个');
-        dns.forEach(ipv4);
+        for (const value of dns) {
+            const ip = ipv4(value);
+            if (ip < 0x01000000 || ip >= 0xe0000000) throw new Error('请输入可用的单播 DNS 地址');
+        }
         if (input.protocol === 'static' && !dns.length) throw new Error('静态地址模式请填写 DNS 服务器');
         let local;
         if (main || input.protocol === 'static') local = subnet(input.address, input.mask);
@@ -90,6 +93,10 @@ return baseclass.extend({
         const pool = local && (local.ip - local.start > local.end - local.ip
             ? { start: 1, limit: local.ip - local.start - 1 }
             : { start: local.ip - local.start + 1, limit: local.end - local.ip - 1 });
+        const old = env.dhcp || {};
+        const start = Number(old.start), count = Number(old.limit), last = start + count - 1;
+        const keep = main && Number.isInteger(start) && Number.isInteger(count) && start > 0 && count > 0 &&
+            last < local.end - local.start && (last < local.ip - local.start || start > local.ip - local.start);
         const put = (config, section, type, values) => updates.push({ config, section, type, values });
         put('network', env.bridge || 'johnny_bridge', 'device', { name: 'br-lan', type: 'bridge', ports });
         const staticLan = main || input.protocol === 'static';
@@ -98,7 +105,7 @@ return baseclass.extend({
             gateway: !main && staticLan ? input.gateway : null,
             dns: !main && dns.length ? dns : null, peerdns: !main && dns.length ? '0' : null });
         put('dhcp', 'lan', 'dhcp', { interface: 'lan', ignore: main && input.dhcp !== false ? '0' : '1',
-            ...(main ? { start: String(pool.start), limit: String(Math.min(150, pool.limit)), leasetime: '12h' }
+            ...(main ? { start: keep ? old.start : String(pool.start), limit: keep ? old.limit : String(Math.min(150, pool.limit)), leasetime: old.leasetime || '12h' }
                 : { ra: 'disabled', dhcpv6: 'disabled', ndp: 'disabled' }) });
         if (main) {
             if ((env.interfaces || []).includes('wan6'))
@@ -119,6 +126,13 @@ return baseclass.extend({
         const summary = [main ? '主路由' : '旁路由', 'LAN：' + ports.join('、'),
             staticLan ? '管理地址：' + input.address + ' / ' + input.mask : '管理地址：自动获取',
             'DHCP 服务：' + (main && input.dhcp !== false ? '开启' : '关闭')];
+        const removed = deletes.filter(d => env.interfaces?.includes(d.section)).map(d => d.section);
+        if (removed.length) summary.push('将删除接口配置：' + removed.join('、'));
+        if (main) {
+            const next = updates.find(x => x.config === 'dhcp').values;
+            const range = d => `起点 ${d.start ?? '默认'}，数量 ${d.limit ?? '默认'}，租期 ${d.leasetime ?? '默认'}`;
+            summary.push('DHCP 地址池：' + (keep && old.leasetime ? '' : range(old) + ' → ') + range(next));
+        }
         if (main) summary.push('WAN：' + input.wanPort + ' / ' + input.protocol);
         if (input.protocol === 'static') {
             if (main) summary.push('WAN 地址：' + input.wanAddress + ' / ' + input.wanMask);

@@ -10,7 +10,7 @@
       "file": {
         "/usr/libexec/johnny-update check": [ "exec" ],
         "/usr/libexec/johnny-update download": [ "exec" ],
-        "/usr/libexec/johnny-update flash": [ "exec" ]
+        "/usr/libexec/johnny-update flash Johnnywrt-ISO-25.12.*": [ "exec" ]
       }
     }
   }

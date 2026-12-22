@@ -54,3 +54,26 @@ check
 test "$available" = 1
 test "$(jsonfilter -i "$work/status.json" -e '@.state')" = available
 echo 'PASS: date-named release remains discoverable by this updater; mismatched target, series, layout and hash rejected'
+# Original historical upgrade fixtures run the compatibility checks above.
+[ "${JOHNNY_CURRENT_UPDATER:-0}" = 1 ] || exit 0
+cp "$tmp/candidate.json" "$work/firmware.json"
+printf '%s\n' "$latest" > "$work/ready"
+printf test-image > "$work/$image"
+operation=worker-check
+available=0
+check
+test "$(jsonfilter -i "$work/status.json" -e '@.state')" = ready
+if (fail 'mock offline'); then exit 1; fi
+operation=worker-download
+printf 'bad-download' > "$work/$image.part"
+printf '%064d  %s\n' 0 "$image" > "$work/SHA256SUMS.part"
+if (verify_image .part); then exit 1; fi
+test ! -e "$work/$image.part"
+test "$(cat "$work/$image")" = test-image
+test -s "$work/ready" && test -s "$work/$image"
+# Never allow the test copy to reach the system upgrade path.
+sed "s|^work=/tmp/johnny-update$|work=$work|;s|^        verify_image$|        exit 99|" "$script" > "$tmp/updater"
+if sh "$tmp/updater" flash Johnnywrt-ISO-25.12.2-100 2>"$tmp/refused"; then exit 1; fi
+grep -q '待升级版本已变化' "$tmp/refused"
+test -s "$work/ready"
+echo 'PASS: repeated checks keep the image and mismatched confirmations are rejected'

@@ -37,6 +37,8 @@ function meow() {
     let pid = service_pid('meowx');
     let result = { pid, running: !!pid, available: false, pending: pending('meowx') };
     try { result.operation = json(readfile('/tmp/johnny-meow-action.json') || 'null'); } catch (e) {}
+    let current = cursor().get('meowx', 'config', 'profile') || '';
+    result.subscription = match(current, /^subscription:(.+)$/)?.[1] || '';
     if (!result.running) return result;
     try {
         let profile = load_profile();
@@ -66,6 +68,7 @@ function proxy_port(pid) {
 function site_status() {
     let lines = split(trim(readfile('/tmp/johnny-sites') || ''), '\n');
     let report = { busy: !!stat('/tmp/johnny-sites.lock'), time: int(shift(lines)) || 0, results: {} };
+    if (match(lines[0] || '', /^[a-f0-9]{8}$/)) report.route = shift(lines);
     for (let line in lines) {
         let parts = split(line, ' ');
         if (length(parts) == 4)
@@ -73,12 +76,17 @@ function site_status() {
     }
     return report;
 }
-function site_check() {
+function site_check(req) {
     let port = proxy_port(service_pid('meowx'));
     if (!port) return { error: '请先启动 MeowX 并启用 HTTP 或混合端口' };
+    let route = req.args.route || '00000000';
+    if (!match(route, /^[a-f0-9]{8}$/)) return { error: '无效检测标识' };
+    let report = site_status(), age = time() - report.time;
+    if (!req.args.force && report.route == route && age >= 0 && age < 900)
+        return { accepted: true, cached: true };
     let lock = '/tmp/johnny-sites.lock';
     if (!mkdir(lock, 0700)) return { error: '正在检测，请稍候' };
-    if (system('(/usr/libexec/johnny-site-check ' + port + ' >/dev/null 2>&1 &)') != 0) {
+    if (system('(/usr/libexec/johnny-site-check ' + port + ' ' + quote(route) + ' >/dev/null 2>&1 &)') != 0) {
         rmdir(lock);
         return { error: '无法启动检测' };
     }
@@ -154,7 +162,7 @@ function status() {
 }
 return { 'luci.johnny': {
     status: { call: status },
-    site_check: { call: site_check },
+    site_check: { args: { route: '', force: false }, call: site_check },
     exit_info: { args: { route: '', force: false }, call: exit_info },
     dashboard_defaults: { call: () => {
         let profile = load_profile();

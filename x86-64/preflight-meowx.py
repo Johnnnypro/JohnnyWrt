@@ -14,6 +14,8 @@ import textwrap
 
 root = Path(__file__).parent
 files = {
+    'johnny-theme.js': 'www/luci-static/resources/view/johnny/theme.js',
+    'johnny-update-acl.json': 'usr/share/rpcd/acl.d/johnny-update.json',
     'johnny-site-check': 'usr/libexec/johnny-site-check',
     'johnny-update': 'usr/libexec/johnny-update',
     'johnny-update.js': 'www/luci-static/resources/johnny/update.js',
