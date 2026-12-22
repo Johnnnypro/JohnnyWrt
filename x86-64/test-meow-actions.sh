@@ -74,6 +74,7 @@ test -x /usr/libexec/johnny-site-check
 test -s /www/luci-static/resources/johnny/home/art/world-day.avif
 test -s /www/luci-static/resources/johnny/home/art/world-night.avif
 test -s /www/luci-static/resources/johnny/home/icons/openai.svg
+test -s /www/luci-static/resources/johnny/home/icons/flag-jp.svg
 mkdir /tmp/johnny-sites.lock
 ubus call luci.johnny site_check | grep -q error
 rmdir /tmp/johnny-sites.lock

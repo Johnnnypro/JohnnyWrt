@@ -455,13 +455,26 @@ test('late exit results cannot follow a nested node change, service restart or m
     t.mx.mode='global';t.setStatus({meowx:{...t.mx,pid:11}});await t.polls[0]();
     assert.equal(t.queries().length,5);
 });
-test('homepage uses the exit region without a city and one shared traffic chart',async()=>{
-    const t=setup('johnny-home.js');
-    await t.view.render(await t.view.load());
+test('node card shows the real selector, exit flag, masked region and current delay',async()=>{
+    const t=setup('johnny-home.js'), v=t.view;
+    await v.render(await v.load());
+    const name='JP Example [01]';
+    v.data.meowx.connections=147;
+    v.group='节点选择';v.groups=[v.group];v.path=[v.group,name];
+    v.proxies={[v.group]:{now:name},[name]:{history:[{delay:49}]}};
     for(const [country,continent,label] of [['JP','AS','日本'],['HK','AS','香港'],['','EU','欧洲'],['','','全球']]){
-        t.view.exit={country,continent,ip:'203.0.113.1',city:'Tokyo'};
-        t.view.draw();
-        assert.equal(t.nodes.findLast(n=>n.tag==='button'&&n.className==='jw-node').textContent,label);
+        v.exit={country,continent,ip:'203.0.113.1',city:'Tokyo'};v.draw();
+        const node=t.nodes.findLast(n=>n.className==='jw-node');
+        assert.equal(node.textContent,country==='JP'?'Example [01]':name);
+        assert.equal(node.title,name);
+        assert(t.nodes.findLast(n=>n.class==='jw-address').children[1].textContent.startsWith(label+' · •••'));
+        const mark=t.nodes.findLast(n=>n.class==='jw-node-line').children[0];
+        if(country)assert.equal(mark.src,'johnny/home/icons/flag-'+country.toLowerCase()+'.svg');
+        else assert.match(mark.src,/^data:image/);
     }
+    assert(t.nodes.some(n=>n.textContent==='节点选择 · 147 个连接'));
+    assert(t.nodes.some(n=>n.class==='jw-delay'&&n.textContent==='49 ms'));
     assert(t.nodes.some(n=>n.tag==='svg'&&n.class==='jw-graph'));
+    for(const file of fs.readdirSync(__dirname+'/home/art').filter(f=>/^[a-z]{2}-day/.test(f)))
+        assert(fs.existsSync(__dirname+'/home/icons/flag-'+file.slice(0,2)+'.svg'));
 });

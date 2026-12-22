@@ -47,7 +47,8 @@ function link(label, ...path) {return E('a',{class:'cbi-button',href:L.url(...pa
 function row(label,value) {return E('div',{class:'jw-row'},[E('span',{},label),E('strong',{},value == null ? '—' : String(value))]);}
 function badge(text,ok) {return E('span',{class:'jw-badge '+(ok?'jw-good':'jw-muted')},text);}
 function icon(name){
-    const paths={pin:'<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
+    const paths={globe:'<circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>',
+        pin:'<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
         eye:'<path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>',
         hide:'<path d="M3 3l18 18M9 5q7-2 13 7l-3 4M6 7l-4 5q6 9 14 6"/>',
         cpu:'<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M8 2v3m8-3v3M8 19v3m8-3v3M2 8h3m-3 8h3m14-8h3m-3 8h3"/>',
@@ -173,7 +174,7 @@ return view.extend({
             if(request===this.exitRequest){this.exitRequest=null;this.draw();}
         }
     },
-    exitLine(exit,disabled,connections){
+    exitLine(exit,disabled){
         const busy=!!this.exitRequest, minutes=Math.floor((Date.now()-this.exitTime)/60000);
         const status=busy?'检测中…':this.exitError?(exit?'检测失败 · 已过期':'出口检测失败'):
             !exit?'出口未检测':minutes>0?minutes+' 分钟前更新':'刚刚更新';
@@ -182,12 +183,11 @@ return view.extend({
             const ip=exit.ip, label=this.masked?'显示出口 IP':'隐藏出口 IP';
             const masked=ip.includes(':')?'••••:…:'+ip.split(':').pop():'•••.•••.•••.'+ip.split('.').pop();
             parts.push(E('button',{type:'button',class:'jw-address',title:label,'aria-label':label,
-                click:()=>{this.masked=!this.masked;this.draw();}},[icon('pin'),E('span',{},this.masked?masked:ip),icon(this.masked?'eye':'hide')]));
+                click:()=>{this.masked=!this.masked;this.draw();}},[icon('pin'),E('span',{},regionName(exit)+' · '+(this.masked?masked:ip)),icon(this.masked?'eye':'hide')]));
         }
         parts.push(E('button',{type:'button',class:'jw-exit-button'+(busy?' jw-refreshing':''),disabled:disabled||busy||null,
             title:'通过 MeowX 查询 ipwho.is，仅代表本次请求的出口','aria-label':'刷新出口','aria-busy':String(busy),
             click:()=>this.syncExit(true)},[refreshIcon()]),E('small',{role:'status'},status));
-        if(connections!=null)parts.push(E('small',{},connections+' 个连接'));
         return E('div',{class:'jw-exit'},parts);
     },
     async checkSites(){
@@ -326,10 +326,13 @@ return view.extend({
         const art=scene(mx.running?this.exit:null);
         const modeLabel={rule:'规则模式',global:'全局模式',direct:'直连模式'}[this.mode||mx.mode]||'模式未知';
         const exit=mx.running?this.exit:null;
-        const node=this.button(!data.meowx?'状态未知':!mx.running?'服务未运行':direct?'本地直连':regionName(exit),()=>this.chooser('node'),
+        const flag=art.length===2;
+        const label=flag&&name?.slice(0,3).toLowerCase()===art+' '?name.slice(3).trim()||name:name;
+        const node=this.button(!data.meowx?'状态未知':!mx.running?'服务未运行':direct?'本地直连':label||'查看节点',()=>this.chooser('node'),
             readonly||!mx.running||direct||!group||!this.groups.includes(this.group));
         node.className='jw-node';
-        node.setAttribute('title',name||'选择节点');
+        if(mx.running&&!direct&&name)node.setAttribute('title',name);
+        const selector=(direct?'出站模式':this.group||'节点选择')+(mx.connections==null?'':' · '+mx.connections+' 个连接');
         const modeButton=this.button(modeLabel+' ⌄',()=>this.chooser('mode'),readonly||!mx.running||!this.mode);
         const menu=E('details',{class:'jw-more',open:this.menuOpen||null,toggle:e=>{if(e.target.isConnected)this.menuOpen=e.target.open;}},[
             E('summary',{'aria-label':'更多操作'},'•••'),E('div',{},[
@@ -348,8 +351,11 @@ return view.extend({
             E('div',{class:'jw-brand'},[E('img',{class:'jw-logo',src:L.resource('view/meowx/logo-light.png'),alt:''}),
                 E('h3',{},'MeowX'), badge(!data.meowx?'状态未知':mx.running?'运行中':'未运行',mx.running),toggle]),
             E('div',{class:'jw-route'},[
-                E('div',{class:'jw-node-line'},[...(art.length===2?[E('span',{class:'jw-code'},art.toUpperCase())]:[]),node,...(delay>0&&!direct&&mx.running?[E('span',{class:'jw-delay',title:'核心最近一次节点延迟记录'},delay+' ms')]:[])]),
-                ...(mx.running?[this.exitLine(exit,readonly,mx.connections)]:[])]),
+                E('small',{class:'jw-selector'},selector),
+                E('div',{class:'jw-node-line'},[
+                    flag?E('img',{class:'jw-flag',alt:regionName(exit),src:L.resource('johnny/home/icons/flag-'+art+'.svg')}):icon('globe'),node]),
+                ...(delay>0&&!direct&&mx.running?[E('span',{class:'jw-delay',title:'核心最近一次节点延迟记录'},delay+' ms')]:[]),
+                ...(mx.running?[this.exitLine(exit,readonly)]:[])]),
             E('div',{class:'jw-actions jw-service-actions'},[
                 this.button('打开面板',()=>meowx.openDashboard(),readonly||!mx.running),modeButton,menu])
         ]);

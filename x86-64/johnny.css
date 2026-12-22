@@ -102,7 +102,12 @@
 .jw-overview .jw-summary>.jw-row:last-child{border:0;padding-bottom:0}
 .jw-summary>.jw-between{margin-bottom:6px}
 .jw-overview .jw-summary strong{font-size:13px}
-.jw-overview .jw-code{font:700 12px Arial;color:#2451c1;background:#e6efff;border-radius:5px;padding:3px 6px}
+.jw-flag{width:26px;height:18px;flex:none;object-fit:cover;border-radius:4px;box-shadow:0 0 0 1px #19335c22,0 1px 3px #142c4714}
+.jw-node-line>.jw-ui-icon{width:21px;height:21px;flex:none}
+.jw-selector{grid-column:1/-1;overflow-wrap:anywhere}
+.jw-route .jw-exit{grid-column:1/-1}
+.jw-route .jw-node-line{gap:8px}
+.jw-node-line:has(.jw-node:enabled):after{content:"";width:6px;height:6px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-3px 4px 0 -2px}
 .jw-overview .jw-hero .jw-actions>.cbi-button:first-child{background:var(--jw-primary);color:white}
 .jw-overview .jw-shortcuts .cbi-button:nth-child(n){background:var(--jw-surface);color:var(--jw-text);border-radius:16px;padding:15px}
 .jw-overview .jw-shortcuts .cbi-button:hover{border-color:var(--jw-blue)}
@@ -112,14 +117,15 @@
 .jw-overview .jw-card{border-radius:18px;box-sizing:border-box;margin:0;padding:16px 20px}
 .jw-home-grid h3{margin:0!important}
 .jw-hero{position:relative;isolation:isolate;justify-content:space-between;gap:10px;min-height:194px}
-.jw-hero:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--jw-surface) 2%,color-mix(in srgb,var(--jw-surface) 88%,transparent) 42%,transparent 68%),var(--scene,var(--day)) right center/100% 100% no-repeat;border-radius:inherit;z-index:-1}
+.jw-hero:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--jw-surface) 2%,color-mix(in srgb,var(--jw-surface) 92%,transparent) 42%,color-mix(in srgb,var(--jw-surface) 65%,transparent) 57%,transparent 77%),var(--scene,var(--day)) right center/100% 100% no-repeat;border-radius:inherit;z-index:-1}
 .jw-brand,.jw-exit,.jw-node-line,.jw-plan-body,.jw-plan-foot,.jw-tabbar,.jw-site,.jw-more summary{display:flex;align-items:center;gap:10px}
 .jw-brand .jw-logo{width:26px;height:26px;border-radius:11px}.jw-page .jw-brand h3{font-size:17px}
-.jw-brand .jw-toggle{margin-left:6px}.jw-route{max-width:100%;align-self:flex-start}
+.jw-brand .jw-toggle{margin-left:6px}.jw-route{display:grid;grid-template-columns:minmax(0,max-content) auto;justify-content:start;justify-items:start;align-items:center;column-gap:8px;align-self:flex-start;max-width:100%;padding:4px 0}
 .jw-route small,.jw-plan small,.jw-sites small{color:var(--jw-muted);font-size:13px}
-.jw-node-line{margin:4px 0;min-width:0}.jw-node,.jw-site,.jw-exit button,.jw-tabbar button,.jw-summary .cbi-button{background:none;border:0;box-shadow:none;color:inherit;text-transform:none;padding:0}
-.jw-page .jw-node{font-size:clamp(19px,2cqw,24px);font-weight:650;line-height:1.35;letter-spacing:-.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.jw-node:enabled:after{content:' ﹀';font-size:16px}.jw-delay{color:var(--jw-good);font-size:13px;white-space:nowrap}
+.jw-node-line{margin:3px 0;min-width:0;max-width:100%}.jw-node,.jw-site,.jw-exit button,.jw-tabbar button,.jw-summary .cbi-button{background:none;border:0;box-shadow:none;color:inherit;text-transform:none;padding:0}
+.jw-page .jw-node{display:block;text-align:left;font-size:clamp(19px,2cqw,22px);font-weight:650;line-height:1.35;letter-spacing:-.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.jw-delay{display:inline-flex;align-items:center;gap:5px;color:var(--jw-good);background:var(--jw-good-bg);padding:3px 8px;border-radius:18px;font-size:12px;font-weight:600;white-space:nowrap}
+.jw-delay:before{content:"";width:13px;height:11px;background:currentColor;clip-path:polygon(0 80%,16% 80%,16% 100%,28% 100%,28% 55%,44% 55%,44% 100%,56% 100%,56% 30%,72% 30%,72% 100%,84% 100%,84% 0,100% 0,100% 100%,0 100%)}
 .jw-exit{flex-wrap:wrap;gap:2px 6px;min-height:30px}.jw-exit button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:30px;max-width:100%;font-size:13px;color:var(--jw-text);overflow-wrap:anywhere;white-space:normal}
 .jw-exit .jw-ui-icon{width:16px;height:16px;flex:none}.jw-exit .jw-exit-button{width:30px;border-radius:50%;color:var(--jw-blue)}.jw-exit .jw-exit-button:hover{background:var(--jw-blue-bg)}.jw-exit small{font-size:12px}
 .jw-page .jw-more>div .jw-auto-exit{min-width:164px;justify-content:space-between;gap:8px;white-space:nowrap}.jw-auto-exit:after{content:"";flex:none;width:30px;height:18px;border-radius:12px;background:radial-gradient(circle at 9px,#fff 6px,transparent 7px) var(--jw-track)}.jw-auto-exit[aria-checked=true]:after{background:radial-gradient(circle at 21px,#fff 6px,transparent 7px) var(--jw-good-solid)}
@@ -184,9 +190,10 @@
  .jw-overview .jw-shortcut-content .jw-ui-icon{width:18px;height:18px}
  .jw-overview .jw-header p{font-size:11px}
  .jw-overview .jw-header>div{flex:1;min-width:0}
- .jw-hero:before{background:linear-gradient(90deg,var(--jw-surface),color-mix(in srgb,var(--jw-surface) 82%,transparent) 45%,transparent 85%),var(--scene,var(--day)) right center/auto 100% no-repeat}
- .jw-exit{background:color-mix(in srgb,var(--jw-surface) 83%,transparent);border-radius:8px;padding:0 4px}
- .jw-route{margin:0;padding:0;width:100%}.jw-page .jw-node{font-size:23px}
+ .jw-hero:before{background:linear-gradient(90deg,var(--jw-surface),color-mix(in srgb,var(--jw-surface) 88%,transparent) 55%,color-mix(in srgb,var(--jw-surface) 56%,transparent) 77%,transparent 100%),var(--scene,var(--day)) right center/auto 100% no-repeat}
+ .jw-route{grid-template-columns:minmax(0,max-content) 1fr;width:100%}
+ .jw-selector{grid-column:1;grid-row:1;font-size:12px}.jw-delay{grid-row:1;grid-column:2;padding:2px 6px}.jw-node-line{grid-column:1/-1}
+ .jw-page .jw-node{font-size:clamp(15px,5.6cqw,18px)}.jw-route .jw-exit{gap:2px}.jw-route .jw-exit-button{width:24px}.jw-route .jw-exit button,.jw-route .jw-exit small{font-size:11px}
  .jw-page .jw-hero .jw-actions{display:flex;flex-wrap:nowrap;gap:6px}.jw-page .jw-hero .jw-actions>.cbi-button{flex:1;min-width:0;padding:0 5px;font-size:13px}
  .jw-site-list{gap:7px 3px}.jw-site{flex-direction:column;gap:4px}.jw-site>span{width:auto;justify-items:center}
  .jw-site small{gap:3px}.jw-site .jw-outcome{gap:3px}.jw-site-list img{width:26px;height:26px}
