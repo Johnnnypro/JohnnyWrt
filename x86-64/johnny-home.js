@@ -47,7 +47,7 @@ function link(label, ...path) {return E('a',{class:'cbi-button',href:L.url(...pa
 function row(label,value) {return E('div',{class:'jw-row'},[E('span',{},label),E('strong',{},value == null ? '—' : String(value))]);}
 function badge(text,ok) {return E('span',{class:'jw-badge '+(ok?'jw-good':'jw-muted')},text);}
 function icon(name){
-    const paths={globe:'<circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>',
+    const paths={
         pin:'<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
         eye:'<path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>',
         hide:'<path d="M3 3l18 18M9 5q7-2 13 7l-3 4M6 7l-4 5q6 9 14 6"/>',
@@ -105,12 +105,17 @@ return view.extend({
         const ok=entries.filter(x=>x.result?.kind==='success'||x.result?.ok===true).length;
         this.white=lists.some(x=>!x?.success)?'状态未知':!enabled.length?'未启用':!entries.length?'暂无记录':ok+' / '+entries.length+' 成功';
     },
-    async choose(kind,value,group) {
+    async choose(kind,value,group,expected) {
         if(!L.hasViewPermission()||this.busy||!this.data?.meowx?.running)return;
         ui.hideModal();
         await this.perform(async()=>{
             if((await uci.changes()).meowx?.length||(await getStatus()).meowx?.pending)
                 throw new Error('请先处理 MeowX 未保存设置');
+            if(kind==='node'&&expected!==undefined){
+                const live=(await meowx.api('GET','/proxies'))?.proxies?.[group];
+                if(live?.type!=='Selector'||live.now!==expected||!live.all?.includes(value))
+                    throw new Error('策略组已变化，请重新选择节点');
+            }
             const r=kind==='mode'?await meowx.setMode(value):
                 await meowx.api('PUT','/proxies/'+encodeURIComponent(group),{name:value});
             if(r?.message||r?.error||r?.success===false)throw new Error(r.message||r.error||'切换失败');
@@ -119,18 +124,78 @@ return view.extend({
         });
     },
     chooser(kind) {
-        const modes={rule:'规则模式',global:'全局模式',direct:'直连模式'};
-        const groups=kind==='mode'?[null]:this.mode==='global'?['GLOBAL']:this.groups.filter(g=>g!=='GLOBAL');
-        const content=groups.map(group=>{
-            const proxy=this.proxies[group], names=group?proxy.all:Object.keys(modes);
-            const selector=E('select',{'aria-label':group||'代理模式'},names.map(name=>
-                E('option',{value:name,selected:name===(group?proxy.now:this.mode)||null},group?name:modes[name])));
-            return E('div',{class:'cbi-value'},[E('label',{class:'cbi-value-title'},group||'模式'),
-                E('div',{class:'cbi-value-field'},[selector,E('button',{type:'button',class:'cbi-button cbi-button-action',
-                    click:()=>this.choose(kind,selector.value,group)},'切换')])]);
-        });
-        ui.showModal(kind==='mode'?'切换模式':'策略组选择',[...content,E('div',{class:'right'},[
-            E('button',{type:'button',class:'cbi-button',click:()=>ui.hideModal()},'关闭')])]);
+        if(kind==='mode'){
+            const modes={rule:'规则模式',global:'全局模式',direct:'直连模式'};
+            const select=E('select',{'aria-label':'代理模式'},Object.keys(modes).map(value=>
+                E('option',{value,selected:value===this.mode||null},modes[value])));
+            ui.showModal('切换模式',[E('label',{class:'cbi-value'},['模式 ',select]),E('div',{class:'right'},[
+                E('button',{type:'button',class:'cbi-button',click:()=>ui.hideModal()},'关闭'),
+                E('button',{type:'button',class:'cbi-button cbi-button-action',click:()=>this.choose('mode',select.value)},'切换')])]);
+            return;
+        }
+        const groups=this.groups.filter(g=>this.mode==='global'?g==='GLOBAL':g!=='GLOBAL');
+        if(!groups.length)return;
+        const proxies=this.proxies,active=this.path.filter(g=>groups.includes(g)).at(-1);
+        let group=active||groups[0],pick=proxies[group].now,query='',order='default';
+        const nav=E('div',{class:'jw-pick-nav'}),cards=E('div',{class:'jw-picks'}),banner=E('div',{class:'jw-pick-banner'});
+        const title=E('strong',{}),summary=E('span',{'aria-live':'polite'});
+        const delay=name=>proxies[name]?.history?.at(-1)?.delay;
+        // Render a supported leading emoji once. Always submit the untouched name.
+        const cardLabel=name=>{
+            const match=/^([\u{1f1e6}-\u{1f1ff}]{2})\ufe0f?\s*(.+)$/u.exec(name);
+            if(match){
+                const country=Array.from(match[1],c=>String.fromCharCode(c.codePointAt(0)-0x1f1e6+65)).join('');
+                const art=scene({country});
+                if(art.length===2)return [E('img',{alt:match[1],src:L.resource('johnny/home/icons/flag-'+art+'.svg')}),
+                    E('span',{},[E('strong',{},match[2]),latency(name)])];
+            }
+            return [E('span',{},[E('strong',{},name),latency(name)])];
+        };
+        const latency=name=>{
+            const ms=delay(name);
+            return E('small',{class:ms>120?'jw-high':ms>0?'jw-low':''},ms>0?ms+' ms':proxies[name]?.all?'策略组':'未测');
+        };
+        const confirm=E('button',{type:'button',class:'cbi-button cbi-button-action',click:()=>{
+            if(!confirm.disabled)return this.choose('node',pick,group,proxies[group].now);
+        }},'确认切换');
+        const search=E('input',{type:'search',placeholder:'搜索节点','aria-label':'搜索节点',input:e=>{query=e.target.value.trim().toLowerCase();draw();}});
+        const sort=E('select',{'aria-label':'节点排序',change:e=>{order=e.target.value;draw();}},[
+            E('option',{value:'default'},'默认排序'),E('option',{value:'delay'},'延迟最低'),E('option',{value:'name'},'名称排序')]);
+        const mobile=E('select',{'aria-label':'选择策略组',change:e=>selectGroup(e.target.value)},groups.map(g=>E('option',{value:g},g)));
+        function draw(){
+            const proxy=proxies[group], names=proxy.all.filter(name=>name.toLowerCase().includes(query));
+            if(order==='delay')names.sort((a,b)=>(delay(a)>0?delay(a):Infinity)-(delay(b)>0?delay(b):Infinity));
+            if(order==='name')names.sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true}));
+            title.textContent=group+' · '+names.length;title.title=group;
+            const sync=()=>{
+                summary.textContent=(pick===proxy.now?'使用中　':'待切换至　')+(pick||'未选择');summary.title=pick||'';
+                confirm.disabled=!pick||pick===proxy.now||!names.includes(pick)||!L.hasViewPermission();
+            };
+            if(!names.includes(pick))pick=proxy.now;
+            const buttons=names.map(name=>{
+                const btn=E('button',{type:'button',title:name,'aria-pressed':String(name===pick),click:()=>{
+                    for(const item of buttons)item.setAttribute('aria-pressed',String(item===btn));
+                    pick=name;sync();
+                }},[...cardLabel(name),...(name===proxy.now?[E('small',{class:'jw-current'},'当前')]:[])]);
+                return btn;
+            });
+            cards.replaceChildren(...(buttons.length?buttons:[E('p',{class:'jw-subtle'},'没有匹配的节点')]));
+            cards.scrollTop=0;sync();
+        }
+        const artwork=scene(this.exit);
+        function selectGroup(g){
+            group=g;pick=proxies[g].now;query='';search.value='';mobile.value=g;
+            nav.replaceChildren(...groups.map(key=>E('button',{type:'button',title:key+' · '+(proxies[key].now||'未选择'),
+                'aria-pressed':String(key===g),click:()=>selectGroup(key)},[E('strong',{},key),E('small',{},proxies[key].now||'—')])));
+            const art=g===active?artwork:'world';
+            banner.setAttribute('style','--day:url("'+L.resource('johnny/home/art/'+art+'-day.avif')+'");--night:url("'+L.resource('johnny/home/art/'+art+'-night.avif')+'")');
+            banner.replaceChildren(E('small',{},'当前选择'),E('div',{},[E('strong',{title:pick||''},pick||'未选择'),latency(pick)]));
+            draw();
+        }
+        selectGroup(group);
+        ui.showModal('策略组选择',[E('div',{class:'jw-page jw-picker'},[
+            E('div',{class:'jw-picker-grid'},[nav,E('div',{class:'jw-pick-body'},[mobile,banner,E('div',{class:'jw-pick-tools'},[title,search,sort]),cards])]),
+            E('div',{class:'jw-pick-foot'},[summary,E('button',{type:'button',class:'cbi-button',click:()=>ui.hideModal()},'取消'),confirm])])]);
     },
     resetExit(force=false){
         this.forceExit=force;this.exitRoute=null;this.exitRequest=null;
@@ -366,9 +431,7 @@ return view.extend({
         const art=scene(mx.running?this.exit:null);
         const modeLabel={rule:'规则模式',global:'全局模式',direct:'直连模式'}[this.mode||mx.mode]||'模式未知';
         const exit=mx.running?this.exit:null;
-        const flag=art.length===2;
-        const label=flag&&name?.slice(0,3).toLowerCase()===art+' '?name.slice(3).trim()||name:name;
-        const node=this.button(!data.meowx?'状态未知':!mx.running?'服务未运行':direct?'本地直连':label||'查看节点',()=>this.chooser('node'),
+        const node=this.button(!data.meowx?'状态未知':!mx.running?'服务未运行':direct?'本地直连':name||'查看节点',()=>this.chooser('node'),
             readonly||!mx.running||direct||!group||!this.groups.includes(this.group));
         node.className='jw-node';
         if(mx.running&&!direct&&name)node.setAttribute('title',name);
@@ -398,8 +461,7 @@ return view.extend({
                 E('h3',{},'MeowX'), badge(!data.meowx?'状态未知':mx.running?'运行中':'未运行',mx.running),toggle]),
             E('div',{class:'jw-route'},[
                 E('small',{class:'jw-selector'},selector),
-                E('div',{class:'jw-node-line'},[
-                    flag?E('img',{class:'jw-flag',alt:regionName(exit),src:L.resource('johnny/home/icons/flag-'+art+'.svg')}):icon('globe'),node]),
+                E('div',{class:'jw-node-line'},[node]),
                 ...(!direct&&mx.running?[E('span',{class:'jw-delay',title:'核心最近一次节点延迟记录'},delay>0?delay+' ms':'未测')]:[]),
                 ...(mx.running?[this.exitLine(exit,readonly)]:[])]),
             E('div',{class:'jw-actions jw-service-actions'},[
