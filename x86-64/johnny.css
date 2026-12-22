@@ -94,7 +94,14 @@
 
 /* Homepage only. Follow LuCI's resolved theme and the width left by its sidebar. */
 .jw-overview{container:overview / inline-size;--jw-rx:#3069f7;--jw-tx:#12aa99;--jw-primary:#285eea}
-.jw-overview .jw-chart{height:105px;margin-top:10px}
+.jw-overview .jw-chart{height:95px;margin-top:10px}
+.jw-overview .jw-axis,.jw-updated{color:var(--jw-muted);font-size:13px}
+.jw-updated{margin-left:auto}
+.jw-overview .jw-toggle-on{background:var(--jw-primary)}
+.jw-overview .jw-summary>.jw-row,.jw-summary details{padding:11px 0;border-bottom:1px solid var(--jw-border);margin:0}
+.jw-overview .jw-summary>.jw-row:last-child{border:0;padding-bottom:0}
+.jw-summary>.jw-between{margin-bottom:6px}
+.jw-overview .jw-summary strong{font-size:13px}
 .jw-overview .jw-code{font:700 12px Arial;color:#2451c1;background:#e6efff;border-radius:5px;padding:3px 6px}
 .jw-overview .jw-hero .jw-actions>.cbi-button:first-child{background:var(--jw-primary);color:white}
 .jw-overview .jw-shortcuts .cbi-button:nth-child(n){background:var(--jw-surface);color:var(--jw-text);border-radius:16px;padding:15px}
@@ -171,6 +178,12 @@
  .jw-hero{min-height:202px}.jw-plan .jw-ring{max-width:145px}
 }
 @container overview (max-width:520px){
+ .jw-updated,.jw-overview .jw-shortcut-content small{display:none}
+ .jw-overview .jw-shortcuts .cbi-button:nth-child(n){padding:12px 6px;font-size:13px}
+ .jw-overview .jw-shortcut-content{gap:5px;justify-content:center}
+ .jw-overview .jw-shortcut-content .jw-ui-icon{width:18px;height:18px}
+ .jw-overview .jw-header p{font-size:11px}
+ .jw-overview .jw-header>div{flex:1;min-width:0}
  .jw-hero:before{background:linear-gradient(90deg,var(--jw-surface),color-mix(in srgb,var(--jw-surface) 82%,transparent) 45%,transparent 85%),var(--scene,var(--day)) right center/auto 100% no-repeat}
  .jw-exit{background:color-mix(in srgb,var(--jw-surface) 83%,transparent);border-radius:8px;padding:0 4px}
  .jw-route{margin:0;padding:0;width:100%}.jw-page .jw-node{font-size:23px}

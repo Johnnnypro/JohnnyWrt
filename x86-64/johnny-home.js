@@ -75,10 +75,10 @@ function graph(samples) {
     const keys=['rx','tx'];
     const peak=Math.max(1,...samples.flatMap(s=>keys.map(k=>Number(s[k])||0)))*1.15;
     keys.forEach(key=>{
-        const points=samples.map((s,i)=>[(i/(samples.length-1)*600).toFixed(1),(145-(Number(s[key])||0)/peak*135).toFixed(1)]);
+        const points=samples.map(s=>[(600-(samples.at(-1).time-s.time)*10).toFixed(1),(145-(Number(s[key])||0)/peak*135).toFixed(1)]);
         const d='M'+points.map(p=>p.join(',')).join(' L');
         const fill=document.createElementNS(ns,'path'),line=document.createElementNS(ns,'path');
-        fill.setAttribute('d',d+' L600,150 L0,150 Z');fill.setAttribute('fill',key==='tx'?'#12aa9912':'#3069f721');
+        fill.setAttribute('d',d+' L600,150 L'+points[0][0]+',150 Z');fill.setAttribute('fill',key==='tx'?'#12aa9912':'#3069f721');
         line.setAttribute('d',d);line.setAttribute('fill','none');line.setAttribute('stroke',key==='tx'?'var(--jw-tx)':'var(--jw-rx)');line.setAttribute('stroke-width','2.5');line.setAttribute('vector-effect','non-scaling-stroke');
         svg.appendChild(fill);svg.appendChild(line);
     });return svg;
@@ -384,8 +384,10 @@ return view.extend({
         if(iface?.name!==this.interface){this.interface=iface?.name;this.history=[];this.historyTime=null;}
         const last=(this.previous?.interfaces||[]).find(x=>x.name===iface?.name);
         const rates=model.rates(last&&{...last,time:this.previous.time},iface&&{...iface,time:data.time});
-        if(rates.rx!=null && data.time!==this.historyTime){this.history.push(rates);this.history=this.history.slice(-40);this.historyTime=data.time;}
-        if(mxRate.rx!=null&&data.time!==this.proxyTime){this.proxyHistory.push(mxRate);this.proxyHistory=this.proxyHistory.slice(-30);this.proxyTime=data.time;}
+        if(rates.rx!=null && data.time!==this.historyTime){this.history.push({...rates,time:data.time});this.historyTime=data.time;}
+        if(mxRate.rx!=null&&data.time!==this.proxyTime){this.proxyHistory.push({...mxRate,time:data.time});this.proxyTime=data.time;}
+        this.history=this.history.filter(s=>s.time>=data.time-60);
+        this.proxyHistory=this.proxyHistory.filter(s=>s.time>=data.time-60);
         const source=this.port?rates:mxRate, samples=this.port?this.history:this.proxyHistory;
         const tab=(port,label)=>E('button',{type:'button','aria-pressed':String(!!this.port===port),click:()=>{this.port=port;this.draw();}},label);
         const traffic=E('section',{class:'jw-card jw-live'},[
@@ -395,31 +397,35 @@ return view.extend({
                 tab(false,'代理'),tab(true,'网口')])]),
             E('div',{class:'jw-rates jw-proxy-rates'},['rx','tx'].map((k,i)=>E('div',{},[
                 row(i?this.port?'↑ 发送':'↑ 上传':this.port?'↓ 接收':'↓ 下载',source[k]==null?'—':bytes(source[k])+'/s')]))),
-            E('div',{class:'jw-chart'},graph(samples))
+            E('div',{class:'jw-chart'},graph(samples)),
+            E('div',{class:'jw-between jw-axis'},['60 秒前','45 秒','30 秒','15 秒','现在'].map(t=>E('small',{},t)))
         ]);
+        const reachable=sites.some(([,host])=>data.sites?.results?.[host]?.state==='ok');
         const interfaces=E('section',{class:'jw-card jw-summary'},[
             E('div',{class:'jw-between'},[E('h3',{},'连接状态'),link('网络诊断','admin','network','diagnostics')]),
             row('喵窝',this.mesh),row('白名单上报',this.white),
             E('details',{open:this.showInterfaces||null,toggle:e=>{if(e.target.isConnected)this.showInterfaces=e.target.open;}},[
                 E('summary',{},'网络接口 · '+(data.interfaces||[]).filter(i=>i.state==='up').length+' / '+(data.interfaces||[]).length+' 已连接'),
-                ...(data.interfaces||[]).map(x=>row(x.name,({up:'已连接',down:'未连接',unknown:'状态未报告',dormant:'等待连接',lowerlayerdown:'下层链路未连接'}[x.state]||'状态未知')))])]);
+                ...(data.interfaces||[]).map(x=>row(x.name,({up:'已连接',down:'未连接',unknown:'状态未报告',dormant:'等待连接',lowerlayerdown:'下层链路未连接'}[x.state]||'状态未知')))]),
+            row('互联网（站点检测）',data.sites?.busy?'检测中':!data.sites?.time?'尚未检测':reachable?'可访问':'未确认')]);
+        this.updated.textContent=data.time?'上次刷新 '+new Date(data.time*1000).toLocaleTimeString():'';
         this.content.replaceChildren(
             ...(this.failure?[E('p',{class:'alert-message warning'},this.failure)]:[]),
             ...(this.notice?[E('p',{class:'jw-subtle'},this.notice)]:[]),
             E('div',{class:'jw-home-grid'},[meowCard,subscriptionCard,this.siteCard(data.sites||{},readonly||!mx.running),traffic,interfaces]),
             stats,
-            E('div',{class:'jw-shortcuts'},[shortcut('接口管理','查看 WAN 与 LAN 状态','router','admin','status','overview'),shortcut('网络设置','高级网络配置','router','admin','network','network'),shortcut('日志查看','系统与服务日志','memory','admin','status','syslog'),shortcut('备份与更新','固件备份与系统更新','disk','admin','system','flash')])
+            E('div',{class:'jw-shortcuts'},[shortcut('接口管理','查看 WAN 与 LAN 状态','router','admin','network','network'),shortcut('网络设置','配置接口与防火墙','router','admin','johnny-network'),shortcut('日志查看','系统与服务日志','memory','admin','status','syslog'),shortcut('备份与更新','固件备份与系统更新','disk','admin','system','flash')])
         );
     },
     render: function(initial) {
-        this.serviceTick=0;this.data=initial.status;this.account=initial.account;this.history=[];this.proxyHistory=[];this.content=E('div');
+        this.serviceTick=0;this.data=initial.status;this.account=initial.account;this.history=[];this.proxyHistory=[];this.content=E('div');this.updated=E('small',{class:'jw-updated'});
         if(this.poller) poll.remove(this.poller);
         this.autoExit=true;this.resetExit();
         try {this.autoExit=localStorage.getItem('johnny.autoExit')!=='false';} catch(e) {}
         this.poller=()=>this.refresh();poll.add(this.poller,5);this.draw();
         setTimeout(()=>{if(this.syncExit())this.draw();},0);
         return E('div',{class:'jw-page jw-overview'},[E('link',{rel:'stylesheet',href:L.resource('johnny/johnny.css')+'?v='+encodeURIComponent(L.env?.resource_version||'development')}),
-            E('div',{class:'jw-header'},[E('div',{},[E('h2',{},'设备概览'),E('p',{},'Johnnywrt'+(this.data?.system?.display_version?' '+this.data.system.display_version:'')+' · ImmortalWrt 25.12 · x86/64')]),link('网络向导','admin','johnny-network')]),this.content]);
+            E('div',{class:'jw-header'},[E('div',{},[E('h2',{},'设备概览'),E('p',{},'Johnnywrt'+(this.data?.system?.display_version?' '+this.data.system.display_version:'')+' · ImmortalWrt 25.12 · x86/64')]),this.updated,link('网络向导','admin','johnny-network')]),this.content]);
     },
     handleSaveApply:null,handleSave:null,handleReset:null
 });

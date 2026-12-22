@@ -373,7 +373,8 @@ test('counter samples from a previous interface must not appear after failover',
     const report=(time,name)=>({time,meowx:{},interfaces:[{name,physical:true,rx:time*30,tx:time*20}]});
     await t.view.render({status:report(1,'eth0')});
     t.setStatus(report(2,'eth0'));await t.view.refresh();assert.equal(t.view.history.length,1);
-    t.setStatus(report(3,'eth1'));await t.view.refresh();assert.equal(t.view.history.length,0);
+    t.setStatus(report(63,'eth0'));await t.view.refresh();assert.equal(t.view.history.length,1);
+    t.setStatus(report(64,'eth1'));await t.view.refresh();assert.equal(t.view.history.length,0);
 });
 test('home uses local day and night scenes and never passes arbitrary location data into URLs',async()=>{
     const t=setup('johnny-home.js');
