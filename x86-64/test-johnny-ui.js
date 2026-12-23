@@ -459,6 +459,12 @@ function exitPage(readonly=false){
     t.open=async()=>{t.view.render(await t.view.load());await new Promise(resolve=>setTimeout(resolve,0));};
     return t;
 }
+test('mode button has a plain label and opens the mode selector on click',async()=>{
+    const t=exitPage();await t.open();
+    await t.button('规则模式').click();
+    assert.equal(t.modals.at(-1)[0],'切换模式');
+    assert.deepEqual(t.nodes.findLast(n=>n['aria-label']==='代理模式').children.map(n=>n.value),['rule','global','direct']);
+});
 test('visible home checks the exit independently, masks it and allows manual refresh',async()=>{
     const t=exitPage();await t.open();
     assert.equal(t.queries().length,1);

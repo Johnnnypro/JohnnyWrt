@@ -46,6 +46,7 @@ ucode -e '
 ' "$root"
 grep -qF "'require johnny.update as johnnyUpdate';" "$root$flash"
 grep -qF "'johnny_online_update'" "$root$flash"
+grep -qF 'ss=o.subsection;if(has_sysupgrade){johnnyUpdate.attach(s,this);' "$root$flash"
 # Native appearance controls remain untouched; no custom CSS loader is added.
 cmp "$source_root$footer" "$root$footer"
 ! grep -q 'johnny/custom-style.js' "$root$footer"
@@ -59,6 +60,8 @@ grep -q 'pkgs_update_time }}-johnny-test-build-2' "$root$header"
 test "$(grep -Fc "theme != 'aurora' || !blank_page" "$root$header")" = 1
 grep -q ':1.4.0-johnny-test-build-2' "$root$aurora"
 grep -q 'data-luci-shell.*johnny-native.css?v=test-build-2' "$root$header"
+grep -qF "{% if (theme != 'aurora'): %}" "$root$header"
+grep -q 'data-luci-shell.*johnny-native.css?v=test-build-2' "$root$aurora"
 # Only the shared versioned loader may determine the module cache key.
 grep -q 'johnny-shared-luci-loader' "$root$argon"
 ! grep -q '/luci.js' "$root$argon"
@@ -78,6 +81,8 @@ rm "$root.before" "$root.after"
 printf 'test-build-3\n' > "$root/etc/johnnywrt-release"
 ucode "$helper" "$root"
 grep -q 'pkgs_update_time }}-johnny-test-build-3' "$root$header"
+test "$(grep -c 'johnny-native.css' "$root$aurora")" = 1
+sed '/<\/head>/q' "$root$aurora" | grep -q 'johnny-native.css?v=test-build-3'
 grep -q ':1.4.0-johnny-test-build-3' "$root$aurora"
 ! grep -q 'johnny-test-build-2' "$root$header"
 for theme_header in "$root$argon" "$root$bootstrap"; do

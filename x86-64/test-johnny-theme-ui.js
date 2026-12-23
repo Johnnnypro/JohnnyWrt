@@ -45,21 +45,30 @@ function page(readonly=false){
  const v=new Function('view','uci','ui','appearance','E','L','localStorage','window',fs.readFileSync(__dirname+'/johnny-theme.js','utf8'))({extend:x=>x},uci,ui,load(),E,{hasViewPermission:()=>!readonly,resource:x=>x,url:()=>'/theme',require:async()=>({load:async()=>[],render:async()=>E('div')})},{getItem:k=>storage[k],setItem:(k,v)=>storage[k]=v},window);
  v.render();return {v,calls,uci,window,storage};
 }
+test('appearance previews select the stored mode when switching themes',()=>{
+ const {v}=page();
+ assert.deepEqual(v.modes.map(x=>x.value),['auto','light','dark']);
+ assert.deepEqual(v.modes.filter(x=>x.checked).map(x=>x.value),['auto']);
+ v.auroraMode='dark';v.refreshOptions();
+ assert.deepEqual(v.modes.filter(x=>x.checked).map(x=>x.value),['dark']);
+ v.theme.value='/luci-static/argon';v.refreshOptions();
+ assert.deepEqual(v.modes.filter(x=>x.checked).map(x=>x.value),['auto']);
+});
 test('Argon details appear only when selected; readonly controls do not save',async()=>{
  const t=page();assert.equal(t.v.argonButton.hidden,true);
  t.v.theme.value='/luci-static/argon';t.v.refreshOptions();assert.equal(t.v.argonButton.hidden,false);
  await t.v.openArgon();assert(t.calls.includes('Argon 详细设置'));
  t.v.theme.value='/luci-static/bootstrap';t.v.refreshOptions();assert.equal(t.v.argonButton.hidden,true);
- const r=page(true);await r.v.save();assert.equal(r.calls.length,0);assert(r.v.mode.disabled);
+ const r=page(true);await r.v.save();assert.equal(r.calls.length,0);assert(r.v.modes.every(x=>x.disabled));
  r.v.theme.value='/luci-static/argon';r.v.refreshOptions();await r.v.openArgon();
  assert(r.v.argonButton.disabled);assert(!r.calls.includes('Argon 详细设置'),'read-only users cannot enter the editing modal');
 });
 test('save applies the chosen installed theme and mode, failures stay visible',async()=>{
- const t=page();t.v.theme.value='/luci-static/argon';t.v.mode.value='light';await t.v.save();
+ const t=page();t.v.theme.value='/luci-static/argon';t.v.modes.forEach(x=>x.checked=x.value==='light');await t.v.save();
  assert(t.calls.some(x=>Array.isArray(x)&&x.join('/')==='argon/global/mode/light'));assert(t.calls.includes('apply'));assert.equal(t.window.location.href,undefined,'native apply must finish before any navigation');
  const f=page();f.uci.fail=true;await f.v.save();assert.match(f.v.notice.textContent,/保存失败/);assert(!f.calls.includes('apply'));assert.equal(f.window.location.href,undefined);
 });
 test('theme changes do not apply staged network changes or retain failed browser preferences',async()=>{
  const t=page();t.uci.changes=async()=>({network:[['set','lan','ipaddr']]});t.v.theme.value='/luci-static/argon';await t.v.save();assert(!t.calls.includes('apply'));assert.match(t.v.notice.textContent,/未应用/);
- const f=page();f.uci.fail=true;f.v.mode.value='dark';await f.v.save();assert.notEqual(f.storage['aurora.theme'],'dark');
+ const f=page();f.uci.fail=true;f.v.modes.forEach(x=>x.checked=x.value==='dark');await f.v.save();assert.notEqual(f.storage['aurora.theme'],'dark');
 });

@@ -15,7 +15,128 @@
 
 #view:not(:has(.jw-page,.mx,.mx-shell)) :is(.cbi-section,.cbi-tabmenu li,.cbi-button,input[type=text],select){border-radius:10px}
 #view:not(:has(.jw-page,.mx,.mx-shell)) .cbi-section{border-radius:16px;box-shadow:0 3px 14px #18375908}
-#view .johnny-online-update{padding:clamp(14px,2vw,26px);border:1px solid color-mix(in srgb,var(--jn-link) 22%,transparent);border-radius:18px;background:linear-gradient(120deg,var(--jn-surface) 45%,color-mix(in srgb,var(--jn-link) 9%,var(--jn-surface)));color:var(--jn-text);margin:12px 0 24px;overflow-wrap:anywhere;text-align:left}
-.johnny-online-update :is(.jn-head,.jn-actions){display:flex;align-items:center;gap:10px;flex-wrap:wrap}.johnny-online-update .jn-head h3,.johnny-online-update .jn-actions p{margin:0}.jn-head a{margin-left:auto;font-size:13px}.jn-head span{border-radius:20px;padding:4px 10px;font-size:13px}.jn-status{color:var(--jn-link);background:color-mix(in srgb,var(--jn-link) 10%,transparent)}.jn-error{color:var(--jn-warning);background:var(--jn-warning-bg)}
-.johnny-online-update>strong{display:block;font-size:clamp(21px,3vw,28px);line-height:1.4;margin:18px 0 12px}.jn-versions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;font-size:14px}.johnny-online-update small{display:block;font-size:13px;line-height:1.6;opacity:.85}.jn-actions{margin:18px 0 10px;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--jn-border) 28%,transparent)}.jn-actions p{flex:1 1 200px}.jn-actions button[hidden]{display:none!important}
-@media(max-width:650px){.jn-versions{grid-template-columns:1fr}.jn-head a,.jn-actions p{flex-basis:100%}.jn-actions button{flex:1}}
+
+:root{--jn-card:#fff;--jn-soft:#edf4ff;--jn-line:#dde5ef;--jn-muted:#53647c;--jn-danger:#b32c38}
+:root[data-darkmode=true]{--jn-card:#18212e;--jn-soft:#1b304a;--jn-line:#354258;--jn-muted:#b6c4d8;--jn-danger:#ffacb3}
+
+/* Work with the native tab, field and table elements. Leave plugin and flash layouts alone. */
+body:is([data-page^="admin-status"],[data-page^="admin-system"],[data-page^="admin-network"]) #view:not(:has(.jw-page,.mx,.mx-shell,.jn-flash)){
+    color:var(--jn-text);font-size:14px;line-height:1.55;
+    & > h2,& .cbi-map > h2{margin:0 0 12px;padding:0;font-size:24px;font-weight:700}
+    & .cbi-map-descr,& .cbi-section-descr,& .cbi-value-description{color:var(--jn-muted)!important;font-size:13px;line-height:1.6}
+    & .cbi-map-descr{margin:0 0 18px}
+    & .cbi-section{background:var(--jn-card);border:1px solid var(--jn-line);margin:14px 0;padding:clamp(14px,1.8vw,24px);min-width:0}
+    & .cbi-section .cbi-section{padding:0;border:0;box-shadow:none}
+    & .cbi-section h3{font-size:17px;color:var(--jn-text);font-weight:650;margin:0 0 14px;padding:0 0 12px;border-bottom:1px solid var(--jn-line)}
+    & .cbi-tabmenu{width:fit-content;max-width:100%;padding:4px;border:1px solid var(--jn-line);border-radius:12px;background:var(--jn-surface);gap:3px}
+    & .cbi-tabmenu li a{border-radius:8px;padding:8px 14px;box-shadow:none}
+    & .cbi-tabmenu li.cbi-tab a{background:#005fcb!important;color:#fff!important}
+    & .cbi-value-title{color:var(--jn-muted);font-weight:500}
+    & :is(input[type=text],input[type=number],input[type=password],textarea,select,.cbi-button){border-radius:9px;box-shadow:none}
+    & :is(input,textarea,select,button):focus-visible{outline:2px solid var(--jn-link);outline-offset:2px}
+    & .cbi-section-table{border-color:var(--jn-line);border-radius:12px}
+    & .cbi-section-table .th{background:var(--jn-surface);font-size:13px;color:var(--jn-muted)}
+    & .cbi-section-table-row:hover{background:var(--jn-soft)}
+    & .ifacebox{border:1px solid var(--jn-line);border-radius:12px;background:var(--jn-surface);box-shadow:none}
+    & .ifacebox-head{border-radius:11px 11px 0 0;padding:7px 12px}
+    & .ifacebox-body{padding:10px}
+    & #cbi-network-interface [data-name="_ifacestat"]{line-height:1.75;font-variant-numeric:tabular-nums}
+    & #cbi-network-interface [data-name="_ifacestat"] strong{color:var(--jn-muted);font-weight:500}
+    & :is(#cbi-system-system,#cbi-dhcp-dnsmasq) [data-tab=general][data-tab-active=true]{
+        display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 26px;padding:14px 0 0;
+        & > .cbi-value{flex-direction:column;align-items:stretch;gap:6px;min-width:0;margin:0;padding:0}
+        & :is(.cbi-value-title,.cbi-value-field){text-align:left;padding:0;flex:none;width:100%;min-width:0}
+        & :is(input[type=text],textarea,select){width:100%;max-width:100%}
+        @media(max-width:900px){grid-template-columns:minmax(0,1fr)}
+    }
+    & #localtime~.control-group{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+    & #localtime~.control-group button{color:var(--jn-link)!important;background:var(--jn-soft)!important;border:0!important}
+
+    /* Diagnostics keeps the command buttons next to their original targets. */
+    & table:has(.diag-action){display:block;background:var(--jn-card);border:1px solid var(--jn-line);border-radius:16px;padding:16px;overflow:visible}
+    & tr:has(.diag-action){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+    & td:has(.diag-action){display:flex;align-items:center;gap:8px;border:0;padding:0;min-width:0}
+    & td:has(.diag-action)>:is(input,select){min-width:0;flex:1;margin:0!important;width:0}
+    & .diag-action .cbi-button{margin:0}
+    & :is(#syslog,#command-output textarea){width:100%;max-width:100%;padding:15px;border:1px solid var(--jn-line)!important;border-radius:11px;font:13px/1.8 ui-monospace,Consolas,monospace!important;tab-size:4}
+    & #command-output textarea{height:clamp(240px,42vh,480px)}
+    & #content_syslog .syslog-view{background:var(--jn-card);padding:0;box-shadow:none;border:1px solid var(--jn-line);border-radius:11px}
+    & .syslog-view .log-row{padding:11px 12px;line-height:1.65;border-bottom:1px solid var(--jn-line)}
+    & .syslog-view .log-time{color:var(--jn-muted)}
+    & .syslog-view .log-sev{font-weight:600}
+    & #logTextFilter{background:var(--jn-surface);color:var(--jn-text);border:1px solid var(--jn-border);border-radius:9px;box-shadow:none}
+    & #content_syslog input[type=checkbox]{border-color:var(--jn-border)}
+    & #content_syslog>div:has(>input){display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+    & #content_syslog label{color:var(--jn-muted);font-size:13px}
+    & #content_syslog :is(input:not([type=checkbox]),select){width:min(240px,100%);min-width:0}
+    & #content_syslog>div:has(>button){text-align:right;padding:8px 0!important}
+    & #content_syslog button{background:var(--jn-soft)!important;color:var(--jn-link)!important;border:0}
+    @media(max-width:767px){
+        & #cbi-network-interface .cbi-section-actions{min-width:0!important;width:100%!important}
+        & #cbi-network-interface .cbi-section-actions>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+        & #cbi-network-interface .cbi-section-actions button{margin:0;min-width:0;width:100%}
+        & .ifacebox-head{border-radius:11px 0 0 11px}
+        & #command-output textarea{white-space:pre-wrap!important;overflow-wrap:anywhere}
+        & .syslog-view .log-row{white-space:pre-wrap;width:100%;overflow-wrap:anywhere}
+        & .syslog-view .log-time{display:block}
+        & .syslog-view :is(.log-tag,.log-sev){min-width:0}
+        & #content_syslog>div:has(>input){display:grid;grid-template-columns:auto auto auto minmax(0,1fr);gap:8px 3px}
+        & #content_syslog label[for=logMaxRows]{grid-column:1/4;text-align:right}
+        & #content_syslog :is(input:not([type=checkbox]),select){width:100%}
+        & .cbi-tabmenu li a{padding:7px 10px}
+    }
+}
+
+/* The overview renders its sections directly under #view, including live updates. */
+#view:has(>.cbi-section>.cbi-title [data-indicator=poll-status]):not(:has(.jw-page,.mx,.mx-shell)){
+    display:grid;grid-template-columns:minmax(0,1fr);gap:16px;
+    & > *{grid-column:1/-1}
+    & > .cbi-section{margin:0}
+    & .cbi-title .label{font-size:12px;color:var(--jn-link);background:var(--jn-soft);border-radius:8px;padding:5px 10px}
+    & table:has(td[width="33%"]){border:none;box-shadow:none}
+    & td[width="33%"]{color:var(--jn-muted);font-size:13px}
+    & td[width="33%"]+td{text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+    & .cbi-progressbar{background:var(--jn-line);height:6px;overflow:visible;margin:21px 0 4px}
+    & .cbi-progressbar>div{border-radius:5px;background:#2866ef}
+    & .cbi-progressbar:before{content:attr(title);position:absolute;inset:auto 0 8px auto;transform:none;translate:none;color:var(--jn-text);background:none;padding:0;font-size:12px;white-space:normal;line-height:1.3}
+    @media(min-width:1000px){
+        &:has(>.cbi-section:nth-of-type(3) .cbi-progressbar){grid-template-columns:repeat(2,minmax(0,1fr))}
+        &:has(>.cbi-section:nth-of-type(3) .cbi-progressbar)>.cbi-section:first-of-type{grid-column:1;grid-row:span 2}
+        &>.cbi-section:is(:nth-of-type(2),:nth-of-type(3)):has(.cbi-progressbar){grid-column:-2/-1}
+    }
+}
+
+/* Backup / Flash. LuCI still owns the fields, permission checks and dialogs. */
+.jn-flash,.johnny-online-update{color:var(--jn-text);font-size:14px;line-height:1.5}
+#view .cbi-section.jn-flash{background:transparent;border:none;box-shadow:none;padding:0;margin:12px 0}
+#view .cbi-map:has(.jn-flash)>.cbi-tabmenu{width:fit-content;max-width:100%;border-radius:12px}
+#view .cbi-map:has(.jn-flash)>.cbi-tabmenu li.cbi-tab a{color:white!important;background:#005fcb!important;border-radius:9px}
+.jn-flash>h3,.jn-grid .cbi-value-title,.jn-grid .cbi-value-description,.jn-actions button[hidden]{display:none!important}
+#view .jn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0;padding:0}
+.jn-grid>section,.johnny-online-update{min-width:0;border:1px solid var(--jn-line);border-radius:17px;background:var(--jn-card);box-shadow:0 3px 14px #18375906}
+.jn-grid>section{padding:20px 24px}.johnny-online-update,.jn-reset{grid-column:1/-1;overflow:hidden}
+.jn-banner{padding:26px 30px;background:url(home/icons/firmware.svg) right 7% center/38% 88% no-repeat,linear-gradient(110deg,var(--jn-card) 30%,var(--jn-soft))}
+.jn-head,.jn-actions,.jn-row,.jn-foot{display:flex;align-items:center;gap:12px}
+.jn-head strong,.jn-manual>strong{font-size:17px;font-weight:650}.jn-banner .jn-head{color:var(--jn-link)}
+.jn-head span{font-size:12px;padding:4px 11px;border-radius:18px;background:var(--jn-soft)}
+.jn-head .jn-good{color:#08623f;background:#e0f6ed}.jn-head .jn-error{color:var(--jn-warning);background:var(--jn-warning-bg)}
+.jn-banner>strong{display:block;margin:16px 0 4px;font-size:clamp(23px,3vw,30px);line-height:1.28;letter-spacing:-.6px}
+.jn-platform,.jn-foot,.jn-grid small{color:var(--jn-muted);overflow-wrap:anywhere;font-size:13px}
+.jn-actions,.jn-foot{flex-wrap:wrap}.jn-actions{margin-top:18px}.jn-foot{border-top:1px solid var(--jn-line);padding:13px 30px}
+.jn-foot p{margin:0}.jn-foot a,.jn-list{margin-left:auto;white-space:nowrap;color:var(--jn-link)}
+.jn-list{border:0;background:transparent;padding:6px;box-shadow:none;cursor:pointer;font:inherit;font-size:13px}
+.jn-row{justify-content:space-between;padding:15px 0;gap:10px}.jn-row+.jn-row{border-top:1px solid var(--jn-line)}
+.jn-row strong,.jn-row small{display:block}.jn-grid small{margin-top:4px}.jn-row:last-child{padding-bottom:0}.jn-reset .jn-row{padding:0}
+.jn-row>div:first-child{flex:1}.jn-row:before{content:"↓";display:grid;place-items:center;flex:none;width:34px;height:36px;background:var(--jn-soft);color:var(--jn-link);font:20px system-ui;border-radius:10px}
+.jn-row+.jn-row:before{content:"↑"}.jn-reset .jn-row:before{content:"↻";background:color-mix(in srgb,var(--jn-danger) 8%,transparent);color:var(--jn-danger)}
+#view .jn-grid :is(.cbi-value,.cbi-value-field,output){display:block;width:auto;min-width:0;flex:none;float:none;background:none;box-shadow:none;border:0;margin:0;padding:0}
+#view .jn-grid .cbi-button{margin:0;min-height:38px;padding:8px 16px;font-size:14px;line-height:1.45;white-space:nowrap}
+#view .jn-flash .jn-backup .cbi-button,#view .jn-flash .jn-actions .cbi-button:last-child{color:var(--jn-text)!important;background:var(--jn-card)!important;border:1px solid var(--jn-line)!important}
+#view .jn-flash .jn-reset .cbi-button{color:var(--jn-danger)!important;background:var(--jn-card)!important;border:1px solid color-mix(in srgb,var(--jn-danger) 32%,transparent)!important}
+#view .jn-flash .jn-manual .cbi-button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;height:auto;min-height:106px;margin:15px 0 10px;background:var(--jn-soft)!important;color:var(--jn-link)!important;border:1px dashed var(--jn-link)!important}
+.jn-manual button:before,.jn-banner .jn-head strong:before{content:"";display:inline-block;vertical-align:middle;width:1.25em;height:1.25em;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='M12 15V3m-5 5 5-5 5 5M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5'/%3E%3C/svg%3E") center/contain no-repeat}
+.jn-banner .jn-head strong:before{margin-right:7px}.jn-manual button:before{font-size:21px;pointer-events:none}
+.jn-grid button:enabled:hover{filter:brightness(.94)}.jn-version{overflow-wrap:anywhere;margin:12px 0}.jn-version small{display:block}
+@media(max-width:900px){#view .jn-grid{grid-template-columns:minmax(0,1fr);gap:12px}.jn-banner{background-size:28% auto,cover;background-position:right 12px top 14px,center}.jn-platform{max-width:68%}}
+@media(max-width:600px){.jn-banner,.jn-grid>section{padding:17px}.jn-foot{padding:12px 17px;gap:6px}.jn-foot a{margin-left:0}.jn-actions{gap:7px}.jn-banner{background-size:22% auto,cover;background-position:right 8px top 8px,center}.jn-platform{max-width:none}.jn-head{gap:6px}.jn-head strong,.jn-manual>strong{font-size:15px}#view .jn-grid .cbi-button{padding:8px 10px;font-size:13px}.jn-row{flex-wrap:wrap}.jn-row>div:first-child{flex:1 1 112px}.jn-grid small,.jn-platform{font-size:12px}}
+@media(max-width:420px){.jn-row:before{display:none}.jn-foot{align-items:start;flex-direction:column}}

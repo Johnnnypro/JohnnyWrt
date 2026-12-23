@@ -14,9 +14,12 @@ assert(header != null && length(split(header, '{{ pkgs_update_time }}')) == 2,
 header = replace(header, /\{\{ pkgs_update_time \}\}(-johnny-[A-Za-z0-9._-]+)?/,
     '{{ pkgs_update_time }}-johnny-' + build);
 let native_css = '<link rel="stylesheet" data-luci-shell href="{{ resource }}/johnny/johnny-native.css?v=' + build + '">';
+let native_link = /<link rel="stylesheet" data-luci-shell href="[^"\n]*\/johnny\/johnny-native\.css\?v=[^"\n]+">/;
+let other_themes = "{% if (theme != 'aurora'): %}";
+let shared_css = index(header, other_themes) >= 0 ? native_css : other_themes + '\n' + native_css + '\n{% endif %}';
 if (index(header, '/johnny/johnny-native.css?') >= 0)
-    header = replace(header, /<link rel="stylesheet" data-luci-shell href="[^"\n]*\/johnny\/johnny-native\.css\?v=[^"\n]+">/, native_css);
-else header += '\n' + native_css + '\n';
+    header = replace(header, native_link, shared_css);
+else header += '\n' + shared_css + '\n';
 let meow_bridge = '<script data-luci-shell src="{{ resource }}/johnny/meowx-bridge.js?v=' + build + '"></script>';
 if (index(header, '/johnny/meowx-bridge.js?') >= 0)
     header = replace(header, /<script data-luci-shell src="[^"\n]*\/johnny\/meowx-bridge\.js\?v=[^"\n]+"><\/script>/, meow_bridge);
@@ -33,6 +36,14 @@ let aurora = readfile(aurora_path);
 assert(aurora != null && index(aurora, 'data-asset-version="1.4.0') >= 0 &&
     index(aurora, ':1.4.0') >= 0, 'Unsupported Aurora navigation cache stamp');
 aurora = replace(aurora, /1\.4\.0(-johnny-[A-Za-z0-9._-]+)?"/g, '1.4.0-johnny-' + build + '"');
+// Aurora replaces everything after #tabmenu on navigation, including shared header assets.
+if (index(aurora, '/johnny/johnny-native.css?') >= 0)
+    aurora = replace(aurora, native_link, native_css);
+else {
+    let cbi = '<script src="{{ resource }}/cbi.js?';
+    assert(length(split(aurora, cbi)) == 2, 'Unsupported Aurora head; adapt the stylesheet placement');
+    aurora = replace(aurora, cbi, native_css + '\n' + cbi);
+}
 let argon_path = root + '/usr/share/ucode/luci/template/themes/argon/header.ut';
 let argon = readfile(argon_path);
 assert(argon != null, 'Cannot read Argon header');
@@ -95,6 +106,11 @@ if (index(flash, directive) < 0) {
         "'可从仓库检查更新，也可以手动上传固件文件。'");
 }
 assert(index(flash, "'johnny_online_update'") >= 0, 'Incomplete LuCI firmware integration');
+let layout = 'johnnyUpdate.attach(s,this);';
+if (index(flash, layout) < 0) {
+    assert(length(split(flash, anchor)) == 2, 'Unsupported LuCI firmware actions section');
+    flash = replace(flash, anchor, anchor + layout);
+}
 
 // Validate everything before changing files. uci-defaults retries write failures.
 for (let path, content in {

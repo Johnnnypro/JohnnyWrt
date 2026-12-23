@@ -144,6 +144,7 @@ return view.extend({
             this.values[key]=value;
             if(key==='role'&&value==='main')this.values.lanPorts=this.values.lanPorts.filter(p=>p!==this.values.wanPort);
             this.draw();}}),
+        ...(key==='role'?[icon(value==='main'?'router':'globe')]:[]),
         E('span',{},[E('strong',{},label),E('small',{},description)])])));},
     button:function(label,handler,disabled){return E('button',{type:'button',class:'cbi-button',disabled:disabled||null,click:async()=>{
         if(disabled||this.busy)return;

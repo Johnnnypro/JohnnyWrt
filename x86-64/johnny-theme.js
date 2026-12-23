@@ -9,8 +9,12 @@ return view.extend({
     refreshOptions:function(){
         const media=this.theme.value;
         this.argonButton.hidden=media!=='/luci-static/argon';
-        this.mode.disabled=!L.hasViewPermission()||!['/luci-static/aurora','/luci-static/argon','/luci-static/bootstrap'].includes(media);
-        this.mode.value=appearance.current(media,uci.get('argon',this.argonSection,'mode'),this.auroraMode);
+        const current=appearance.current(media,uci.get('argon',this.argonSection,'mode'),this.auroraMode);
+        const disabled=!L.hasViewPermission()||!['/luci-static/aurora','/luci-static/argon','/luci-static/bootstrap'].includes(media);
+        for(const mode of this.modes){
+            mode.disabled=disabled;
+            mode.checked=mode.value===current;
+        }
         this.hint.textContent=media==='/luci-static/aurora'?'外观模式与当前浏览器的页脚开关同步。':
             media==='/luci-static/argon'?'外观模式随路由器配置保存；详细选项可设置主题颜色和登录背景。':
             media==='/luci-static/bootstrap'?'支持跟随系统、固定浅色和固定深色。':'此主题的外观选项由它自身提供。';
@@ -28,7 +32,7 @@ return view.extend({
     },
     save:async function(){
         if(this.busy||!L.hasViewPermission())return;
-        const target=appearance.target(this.theme.value,this.mode.value);
+        const target=appearance.target(this.theme.value,this.modes.find(mode=>mode.checked).value);
         if(!this.choices.some(choice=>choice.value===this.theme.value))return;
         this.busy=true;this.saveButton.disabled=true;
         try{
@@ -54,20 +58,23 @@ return view.extend({
         this.theme=E('select',{'aria-label':'主题',disabled:readonly||null,change:()=>this.refreshOptions()},
             this.choices.map(choice=>E('option',{value:choice.value},choice.label)));
         this.theme.value=(media||'').replace(/\/bootstrap-(dark|light)$/,'/bootstrap');
-        this.mode=E('select',{'aria-label':'外观模式'},[
-            E('option',{value:'auto'},'跟随系统'),E('option',{value:'light'},'浅色'),E('option',{value:'dark'},'深色')]);
+        const labels={auto:'跟随系统',light:'浅色',dark:'深色'};
+        this.modes=Object.keys(labels).map(value=>E('input',{type:'radio',name:'johnny-appearance',value}));
         this.hint=E('p',{class:'jw-subtle'});
         this.notice=E('p',{class:'jw-subtle','aria-live':'polite'});
         this.argonButton=E('button',{type:'button',class:'cbi-button',disabled:readonly||null,click:()=>this.openArgon()},'Argon 详细设置');
         this.saveButton=E('button',{type:'button',class:'cbi-button cbi-button-action',disabled:readonly||null,click:()=>this.save()},'保存并应用');
         this.refreshOptions();
-        this.mode.value=appearance.current(media,uci.get('argon',this.argonSection,'mode'),this.auroraMode);
         return E('div',{class:'jw-page jw-theme-settings'},[
             E('link',{rel:'stylesheet',href:L.resource('johnny/johnny.css')+'?v='+encodeURIComponent(L.env?.resource_version||'development')}),
             E('div',{class:'jw-header'},E('h2',{},'主题设置')),
             E('section',{class:'jw-card'},[
-                E('label',{class:'jw-field'},[E('span',{},'主题'),this.theme]),
-                E('label',{class:'jw-field'},[E('span',{},'外观模式'),this.mode]),
-                this.hint,this.argonButton,E('div',{class:'jw-actions'},this.saveButton),this.notice])]);
+                E('h3',{},'外观模式'),
+                E('div',{class:'jw-appearances',role:'radiogroup','aria-label':'外观模式'},this.modes.map(input=>
+                    E('label',{},[input,E('span',{class:'jw-sample jw-sample-'+input.value,'aria-hidden':'true'}),labels[input.value]])))]),
+            E('section',{class:'jw-card'},[
+                E('h3',{},'界面主题'),E('label',{class:'jw-field'},[E('span',{},'LuCI 主题'),this.theme]),
+                this.hint,this.argonButton]),
+            E('div',{class:'jw-actions'},[this.notice,this.saveButton])]);
     },handleSaveApply:null,handleSave:null,handleReset:null
 });

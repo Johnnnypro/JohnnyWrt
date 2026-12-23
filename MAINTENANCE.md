@@ -691,3 +691,11 @@
 
 - 试编译 #28 的源码合入 main 后，[正式构建 #29](https://github.com/Johnnnypro/JohnnyWrt/actions/runs/51255456121) 从 6c458af9f392b69adb21e91b5c37c9151fe4d08d 重新构建并[发布 Johnnywrt 26.12.23](https://github.com/Johnnnypro/JohnnyWrt/releases/tag/Johnnywrt-ISO-25.12.2-1798003918)。GitHub Latest 指向 1798003918。同名旧版 1797978884 仍可下载。已在本次 Release 说明中更正旗帜来源和单口向导行为。
 - 正式镜像通过启动、服务、SSH、两组共四轮保留配置升级和 ISO 验证。从公开地址下载的五个附件均与 GitHub 大小、摘要和发布标签匹配，SHA256SUMS 四项通过。IMG.GZ 为 db6c33e7fa61655ce22386eb73b9ced0e64d08e5c6ff2df788a0f107313533c0，ISO 为 b11c6e085f638736fd99c780601b3c9c34b0ccc403bd10fa90b95a051be8de7e。ISO 内嵌磁盘与升级镜像解压后均为 6356e02e3f2cd4124b58f877f3fd7ac5893095f2e10702b5245e7dde1f9bb5a3，与云端测试一致。核对 GPT 32/1024 MiB、ROM 版本、120 个源码和资源文件。未对用户设备执行 sysupgrade -T、刷写或重启。
+
+### 2026-12-23 原生页面样式和切页修正（本地验证）
+
+- 从 1798003918 解出的 Aurora 路由脚本中复现了切页删除 `#tabmenu` 与页脚间样式链接的行为。将 Aurora 的版本化 `johnny-native.css` 放到非登录页的 `head`，其他主题仍走共享模板。用同一 `region()` 选区在 Chrome 模拟五次切页，旧位置首次就失效，新位置五次均保留样式。`test-ui-layout.sh` 增加资源位置、唯一性与版本更换检查。
+- 首页模式按钮移除文字箭头，仍打开模式选择。调整网络向导选项，主题页用三个单选预览卡显示外观。更新页保留 LuCI 原生操作控件、权限和确认流程，在已知布局内重排在线更新、备份、手动更新及重置，未知控件保留上游布局。串口预检同步原生样式，新插画由现有 SVG 资源清单带入。
+- 调整 Aurora 状态、系统、日志、网络接口、DHCP 和诊断页面。实测日志增强脚本启用后原始文本框与增强视图同时出现，移除强制显示规则。手机接口页原生操作列宽度为 368px，改用两列按钮。保留 MeowX 插件外观。
+- 本地 `node x86-64/preflight.js`、129 项 Node 测试和 `git diff --check` 通过。以提取的 Aurora `main.css` 运行 `node x86-64/ui-preview/test-native-layout.cjs <main.css 路径>`，覆盖 320、390、768、1280 像素和深浅色。另用本地浏览器加载固件视图与模拟 RPC，检查首页模式选择、向导、日志增强与回退、状态折叠、主题单选、诊断事件及备份页原生事件和只读状态。接口及 DHCP 只检查表单节选，未执行服务操作或写入设备。
+- 本轮未编译或发布。正式构建前须在来宾系统执行 ucode 布局测试、完整启动及保留配置升级检查，再核对实际导航和完整表单。

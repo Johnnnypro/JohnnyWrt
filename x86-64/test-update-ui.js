@@ -18,7 +18,7 @@ function setup(state = 'idle', readonly = false) {
         hideModal() {}, addNotification() {}, awaitReconnect: () => calls.push('reconnect')
     };
     const fs = { exec: async (_, [action,target]) => { if(action==='flash')assert.equal(target,'latest'); calls.push(action); return response; } };
-    const L = { hasViewPermission: () => !readonly, url: path => path };
+    const L = { hasViewPermission: () => !readonly, url: path => path, resource:path=>path, env:{resource_version:'test-29'} };
     const component = new Function('baseclass', 'fs', 'ui', 'poll', 'E', 'L', 'window', source)(
         { extend: value => value }, fs, ui, {
             add: fn => polls.push(fn), remove: fn => polls.splice(polls.indexOf(fn), 1)
@@ -38,6 +38,29 @@ for (const [state, disabled] of Object.entries({
     assert.equal(t.button('保留配置升级').hidden,state!=='ready');
 });
 
+test('flash view loads its stylesheet on navigation and exposes build details',async()=>{
+    const t=setup('current');await t.component.render();
+    assert(t.nodes.some(n=>n.tag==='link'&&n.href==='johnny/johnny-native.css?v=test-29'));
+    t.button('版本详情').click();
+    assert.equal(t.modals.at(-1).title,'版本详情');
+    assert.deepEqual(t.calls,['status']);
+});
+test('actions tab keeps native fields, optional reset and unknown hardware controls on redraw',async()=>{
+    const t=setup(),online=await t.component.render(),fields=['dl_backup','restore','sysupgrade'].map(name=>({dataset:{name}}));
+    const grid={classList:{add(){}},replaceChildren(...items){this.items=items;},appendChild(item){this.items.push(item);}};
+    const node={classList:{add(){}},querySelector:key=>key==='.cbi-section-node'?grid:online,querySelectorAll:()=>fields};
+    const section={render:async()=>node};
+    t.component.attach(section,{});
+    await section.render();
+    assert.deepEqual(grid.items.map(n=>n.class),['johnny-online-update','jn-backup','jn-manual']);
+    assert.equal(grid.items[1].children[1].children[1],fields[0]);
+    assert.equal(grid.items[1].children[2].children[1],fields[1]);
+    assert.equal(grid.items[2].children[1],fields[2]);
+    fields.push({dataset:{name:'reset'}});await section.render();
+    assert.equal(grid.items[3].children[0].children[1],fields[3]);
+    fields.push({dataset:{name:'mtdselect'}});grid.items=null;await section.render();
+    assert.equal(grid.items,null);
+});
 test('installed version comes from ROM and keeps the full build identifier', async () => {
     const t=setup();
     t.setResponse({code:0,stdout:JSON.stringify({state:'idle',display_version:'26.11.10',current:'test-tag'})});
@@ -48,7 +71,9 @@ test('installed version comes from ROM and keeps the full build identifier', asy
 test('read-only view cannot enable update actions', async () => {
     const t = setup('ready', true);
     await t.component.render();
-    assert(t.nodes.filter(n => n.tag === 'button').every(n => n.disabled));
+    for (const name of ['检查更新','下载并校验','保留配置升级']) assert(t.button(name).disabled);
+    t.button('版本详情').click();
+    assert.deepEqual(t.calls,['status']);
 });
 
 test('unavailable status leaves the surrounding firmware page renderable', async () => {
@@ -57,7 +82,7 @@ test('unavailable status leaves the surrounding firmware page renderable', async
     const element = await t.component.render();
     assert.equal(element.tag, 'div');
     assert(t.nodes.some(n => n.textContent.includes('Permission denied')));
-    assert(t.nodes.filter(n => n.tag === 'button').every(n => n.disabled));
+    for (const name of ['检查更新','下载并校验','保留配置升级']) assert(t.button(name).disabled);
 });
 
 test('poll failure disables previously available flashing', async () => {

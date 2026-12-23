@@ -463,7 +463,7 @@ return view.extend({
         node.className='jw-node';
         if(mx.running&&!direct&&name)node.setAttribute('title',label.text);
         const selector=(direct?'出站模式':this.group||'节点选择')+(mx.connections==null?'':' · '+mx.connections+' 个连接');
-        const modeButton=this.button(modeLabel+' ⌄',()=>this.chooser('mode'),readonly||!mx.running||!this.mode);
+        const modeButton=this.button(modeLabel,()=>this.chooser('mode'),readonly||!mx.running||!this.mode);
         const menu=E('details',{class:'jw-more',open:this.menuOpen||null,toggle:e=>{if(e.target.isConnected)this.menuOpen=e.target.open;}},[
             E('summary',{'aria-label':'更多操作'},'•••'),E('div',{},[
                 link('服务设置','admin','services','meowx'),link('运行日志','admin','status','syslog'),
