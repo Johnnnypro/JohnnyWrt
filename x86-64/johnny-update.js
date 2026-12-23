@@ -19,6 +19,7 @@ return baseclass.extend({
     render: function() {
         var ready, confirmButton, confirmTag, self = this, readonly = !L.hasViewPermission();
         var current = E('span', {}, '读取中…'), latest = E('span', {}, '尚未检查'), message = E('p');
+        var version = E('strong', {}, 'JohnnyWrt'), status = E('span', {}, '读取中');
         var check = E('button', {'type': 'button', 'disabled': true, 'class': 'cbi-button cbi-button-action',
             'click': ui.createHandlerFn(this, 'action', 'check')}, '检查更新');
         var download = E('button', {'type': 'button', 'disabled': true, 'class': 'cbi-button cbi-button-action',
@@ -53,39 +54,46 @@ return baseclass.extend({
         function update(res) {
             if (res.code !== 0) throw new Error(res.stderr || '无法读取更新状态');
             var s = JSON.parse(res.stdout), busy = ['checking', 'downloading', 'flashing'].indexOf(s.state) >= 0;
+            version.textContent = 'JohnnyWrt' + (s.display_version ? ' ' + s.display_version : '');
+            status.textContent = ({ idle:'待检查', checking:'检查中', current:'已是最新', available:'可更新',
+                downloading:'下载中', ready:'校验通过', flashing:'升级中', error:'操作失败' })[s.state] || '状态未知';
+            status.className = s.state === 'error' ? 'jn-error' : 'jn-status';
             current.textContent = s.current;
             latest.textContent = s.latest || '尚未检查';
             message.textContent = s.message;
             message.className = busy ? 'spinning' : '';
             check.disabled = readonly || busy;
             download.disabled = readonly || s.state !== 'available';
+            download.hidden = s.state !== 'available';
+            flash.hidden = s.state !== 'ready';
             setReady(!readonly && s.state === 'ready' ? s.latest : null);
         }
         function refresh() {
             return self.load().then(update).catch(function(e) {
+                status.textContent = '暂不可用';
+                status.className = 'jn-error';
+                message.className = '';
+                download.hidden = flash.hidden = true;
                 message.textContent = '在线更新暂时不可用：' + e.message;
                 check.disabled = download.disabled = true;
                 setReady(null);
             });
         }
         function row(title, content) {
-            return E('div', {'class': 'cbi-value'}, [
-                E('label', {'class': 'cbi-value-title'}, title),
-                E('div', {'class': 'cbi-value-field'}, content)
-            ]);
+            return E('div', {'class': 'jn-version'}, [E('small', {}, title), content]);
         }
         if (this.refreshPoll) poll.remove(this.refreshPoll);
         this.refreshPoll = refresh;
         poll.add(refresh, 3);
         return refresh().then(function() {
             return E('div', {'class': 'johnny-online-update'}, [
-                E('h3', {}, '在线更新'),
-                row('当前版本', current), row('最新版本', latest),
-                row('更新来源', E('a', {'href': 'https://github.com/Johnnnypro/JohnnyWrt/releases',
-                    'target': '_blank', 'rel': 'noopener'}, 'Johnnnypro / JohnnyWrt')),
-                row('在线升级', [check, ' ', download, ' ', flash, message,
-                    E('p', {'class': 'cbi-value-description'}, '下载并校验通过后，才可确认保留配置升级。')]),
-                E('hr')
+                E('div', {'class':'jn-head'}, [E('h3', {}, '在线更新'), status,
+                    E('a', {'href': 'https://github.com/Johnnnypro/JohnnyWrt/releases',
+                        'target': '_blank', 'rel': 'noopener'}, 'Johnnnypro / JohnnyWrt')]),
+                version,
+                E('div', {'class':'jn-versions'}, [row('当前构建', current), row('仓库版本', latest)]),
+                E('div', {'class':'jn-actions'}, [message, check, download, flash]),
+                E('small', {}, '下载并校验通过后，才可确认保留配置升级。升级前请先备份配置。')
             ]);
         });
     }

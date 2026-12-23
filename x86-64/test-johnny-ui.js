@@ -24,7 +24,7 @@ function setup(file, readonly = false) {
         if(spec.method==='probe') return probe(...args);
         if(spec.method==='check') return {boot:status.zerotier.boot,running:status.zerotier.running,node:status.zerotier.node,network:status.zerotier.networks[0],lan:{}};
         return {accepted:true};}};
-    const ui = {changes:{init:async()=>{},apply:async()=>{}},addNotification:(_,node)=>notifications.push(node.textContent),showModal:(title,content)=>modals.push([title,content]),hideModal(){}};
+    const ui = {changes:{init:async()=>{},apply:async()=>{}},addNotification:(_,node)=>notifications.push(node.textContent),showModal:(title,content)=>{modals.push([title,content]);return {parentElement:doc.overlay};},hideModal(){doc.closed=true;}};
     const uci = {load:async()=>{},unload(){},get:()=>null,sections:()=>[],changes:async()=>({})};
     const meowx = {panelStatus:async()=>({logged_in:false}),panelProfile:async()=>({}),subscriptionName:s=>s.name,openDashboard:async()=>{}};
     const view = new Function('view','rpc','uci','ui','poll','meowx','model','connectivity','E','L','navigator','document','localStorage',load(file))(
@@ -493,22 +493,24 @@ test('late exit results cannot follow a nested node change, service restart or m
     t.mx.mode='global';t.setStatus({meowx:{...t.mx,pid:11}});await t.polls[0]();
     assert.equal(t.queries().length,5);
 });
-test('node card keeps the original node name without adding a second flag or globe',async()=>{
+test('node flag replaces only a leading country label, independent of the measured exit',async()=>{
     const t=setup('johnny-home.js'), v=t.view;
     await v.render(await v.load());
     v.data.meowx.connections=147;
     v.group='节点选择';v.groups=[v.group];
     for(const [name,country,continent,label] of [
         ['🇯🇵 Example','JP','AS','日本'],['JP Example [01]','JP','AS','日本'],
-        ['🇯🇵 Example','HK','AS','香港'],['Example','','EU','欧洲'],['🇯🇵 Example','','','全球']]){
+        ['🇯🇵 JP Example','HK','AS','香港'],['Example','','EU','欧洲'],['🇯🇵 Example','','','全球'],
+        ['JProxy JP','','','全球'],['JP-Example','','','全球']]){
         v.path=[v.group,name];
         v.proxies={[v.group]:{now:name},[name]:{history:[{delay:49}]}};
         v.exit={country,continent,ip:'203.0.113.1',city:'Tokyo'};v.draw();
         const line=t.nodes.findLast(n=>n.class==='jw-node-line');
-        assert.equal(line.children.length,1);
-        const node=line.children[0];
-        assert.equal(node.className,'jw-node');assert.equal(node.textContent,name);
-        assert.equal(node.title,name);assert(!node.disabled);
+        const node=line.children.at(-1),flagged=/^(🇯🇵|JP[ -])/.test(name);
+        assert.equal(line.children.length,flagged?2:1);
+        if(flagged)assert.equal(line.children[0].src,'johnny/home/icons/flag-jp.svg');
+        assert.equal(node.className,'jw-node');assert.equal(node.textContent,flagged?name.slice(name.indexOf('Example')):name);
+        assert.equal(node.title,node.textContent);assert(!node.disabled);
         assert(t.nodes.findLast(n=>n.class==='jw-address').children[1].textContent.startsWith(label+' · •••'));
     }
     assert(t.nodes.some(n=>n.textContent==='节点选择 · 147 个连接'));
@@ -517,19 +519,32 @@ test('node card keeps the original node name without adding a second flag or glo
     for(const file of fs.readdirSync(__dirname+'/home/art').filter(f=>/^[a-z]{2}-day/.test(f)))
         assert(fs.existsSync(__dirname+'/home/icons/flag-'+file.slice(0,2)+'.svg'));
 });
-test('visible site checks share fresh results, expire at 15 min and follow the route',async()=>{
+test('visible site checks share fresh results, expire at one hour and follow the route',async()=>{
     const t=exitPage(),checks=()=>t.calls.filter(([name])=>name==='site_check');
     await t.open();assert.equal(checks().length,1);
     const key=checks()[0][1];assert.match(key,/^[a-f0-9]{8}$/);assert.equal(checks()[0][2],false);
     const report={time:100,route:key,results:{'www.google.com':{state:'ok',http:200,ms:72}}};
     const tick=async time=>{t.setStatus({time,meowx:t.mx,sites:report});await t.polls[0]();};
-    await tick(999);assert.equal(checks().length,1);
-    t.doc.hidden=true;await tick(1000);assert.equal(checks().length,1);
-    t.doc.hidden=false;await tick(1001);assert.equal(checks().length,2);
-    t.auto.now='Paris';for(let i=0;i<6;i++)await tick(1002+i);
+    await tick(1000);await tick(3699);assert.equal(checks().length,1);
+    t.doc.hidden=true;await tick(3700);assert.equal(checks().length,1);
+    t.doc.hidden=false;await tick(3700);assert.equal(checks().length,2);
+    report.time=3700;
+    t.auto.now='Paris';for(let i=0;i<6;i++)await tick(3701+i);
     assert.equal(checks().length,3);assert.notEqual(checks()[2][1],key);
     assert.equal(t.view.currentSites().time,0);
-    t.mx.running=false;await tick(2000);assert.equal(checks().length,3);assert.equal(t.view.currentSites().time,0);
+    t.mx.running=false;await tick(3800);assert.equal(checks().length,3);assert.equal(t.view.currentSites().time,0);
+});
+test('connection rows show service details without exposing tokens or reissuing requests',async()=>{
+    const t=setup('johnny-home.js');
+    t.meowx.mesh=async()=>({backend:'Running',settings:{enabled:true}});
+    t.meowx.po0Status=async()=>({success:true,enabled:true,custom:[{token:'do-not-show',result:{kind:'success'}},{result:{ok:false}}]});
+    t.meowx.ggyStatus=t.meowx.akileStatus=async()=>({success:true,enabled:false});
+    await t.view.render(await t.view.load());
+    const count=t.calls.length;
+    for(const name of ['喵窝','白名单上报'])await t.button('查看'+name+'详情').click();
+    const text=JSON.stringify(t.modals);
+    assert.match(text,/已连接/);assert.match(text,/po0/);assert.match(text,/1 \/ 2 成功/);
+    assert.doesNotMatch(text,/do-not-show/);assert.equal(t.calls.length,count);
 });
 test('auto sites can be disabled independently of manual checks, pending operations and read-only views',async()=>{
     for(const flag of ['readonly','hidden','busy','unavailable','disabled']){
@@ -544,7 +559,8 @@ test('auto sites can be disabled independently of manual checks, pending operati
 test('direct ports are selected, single port mode is guarded and toggling roles retains LAN',async()=>{
     const t=setup('johnny-network.js');t.uci.get=(c,s,k)=>s==='lan'&&k==='device'?'eth0':null;
     t.setStatus({interfaces:[{name:'eth0',physical:true}]});await t.view.render(await t.view.load());
-    assert.deepEqual(t.view.values.lanPorts,['eth0']);assert(t.nodes.findLast(n=>n.value==='main').disabled);
+    assert.deepEqual(t.view.values.lanPorts,['eth0']);t.nodes.findLast(n=>n.value==='main').change();
+    assert(t.button('下一步 →').disabled);assert.throws(()=>t.view.makePlan(t.view.env),/LAN/);
     t.setStatus({interfaces:[{name:'eth0',physical:true},{name:'eth1',physical:true}]});await t.view.render(await t.view.load());
     t.view.values.lanPorts=['eth0','eth1'];for(const role of ['main','bypass'])t.nodes.findLast(n=>n.value===role).change();
     assert.deepEqual(t.view.values.lanPorts,['eth0','eth1']);
@@ -561,14 +577,23 @@ test('wizard leaves unrecognized bridge members for advanced settings',()=>{
     const t=setup('johnny-network.js');t.uci.sections=(c,type)=>c==='network'&&type==='device'?[{'.name':'bridge',name:'br-lan',type:'bridge',ports:['eth0','dheth0']}]:[];
     assert(t.view.environment({status:{interfaces:[{physical:true,name:'eth0'}]},changes:{}}).complex);
 });
-test('single port bypass previews only edited address fields and leaves services alone',async()=>{
+for(const legacy of [false,true])test('single port bypass limits writes to LAN address fields, legacy helper '+legacy,async()=>{
     const t=setup('johnny-network.js'),v=t.view;
     const lan={device:'br-lan',proto:'static',ipaddr:'192.0.2.5',gateway:'192.0.2.1',netmask:'255.255.255.0',dns:['1.1.1.1']};
     const bridge={'.name':'bridge',name:'br-lan',type:'bridge',ports:['eth0']};
+    if(legacy)bridge.ports.push('dheth0');
     t.uci.sections=(c,type)=>c==='network'&&type==='device'?[bridge]:c==='network'&&type==='interface'?[{'.name':'lan'}]:[];
     t.uci.get=(c,s,k)=>{if(s==='wan'||s==='wan6')return null;const data=c==='dhcp'?{ignore:'1',ra:'relay'}:s==='bridge'?bridge:lan;return k?data[k]:data;};
-    t.setStatus({interfaces:[{physical:true,name:'eth0',state:'up'}],lan:{up:true,addresses:[{address:lan.ipaddr}]}});
+    const status={dheth0_missing:true,interfaces:[{physical:true,name:'eth0',state:'up'}],lan:{up:true,addresses:[{address:lan.ipaddr}]}};
+    t.setStatus(status);
+    if(legacy){
+        assert(v.environment({status:{...status,dheth0_missing:false}}).complex);
+        bridge.ports.push('eth0.10');assert(v.environment({status}).complex);bridge.ports.pop();
+    }
     await v.render(await v.load());assert.equal(v.step,1);assert(!t.button('下一步 →'));
+    await t.button('更改模式').click();
+    t.nodes.findLast(n=>n.value==='main').change();assert(t.button('下一步 →').disabled);
+    t.nodes.findLast(n=>n.value==='bypass').change();await t.button('下一步 →').click();
     await t.button('预览变更 →').click();assert(t.button('应用并确认连接').disabled);
     await t.button('上一步').click();assert.equal(v.step,1);
     t.nodes.findLast(n=>n['aria-label']==='备用 DNS').input({target:{value:'9.9.9.9'}});
@@ -576,6 +601,25 @@ test('single port bypass previews only edited address fields and leaves services
     const writes=[];t.uci.save=async()=>{};t.uci.set=(...a)=>writes.push(a);
     await v.applyPlan(v.plan);
     assert.deepEqual(writes,[['network','lan','dns',['1.1.1.1','9.9.9.9']],['network','lan','peerdns','0']]);
+});
+test('picker dismisses only on backdrop, and submits the unmodified node key after confirmation',async()=>{
+    const t=setup('johnny-home.js'),v=t.view,writes=[],raw='🇭🇰 HK Hong Kong';
+    const proxies={Route:{type:'Selector',now:'JP Tokyo',all:['JP Tokyo',raw]}};
+    t.meowx.api=async(m,p,b)=>m==='PUT'?(writes.push(b.name),{}):p==='/configs'?{mode:'rule'}:{proxies};
+    const overlay=t.doc.overlay={contains:()=>true,addEventListener(k,fn){this[k]=fn;},removeEventListener(k){delete this[k];}};
+    await v.render(await v.load());v.chooser('node');
+    const pick=()=>t.nodes.findLast(n=>n.class==='jw-picks').children[1].click();
+    pick();overlay.click({target:{}});assert(!t.doc.closed);
+    overlay.click({target:overlay});assert(t.doc.closed);assert(!overlay.click);assert.deepEqual(writes,[]);
+    v.chooser('node');pick();await t.button('确认切换').click();assert.deepEqual(writes,[raw]);assert(!overlay.click);
+    v.chooser('node');t.doc.closed=false;overlay.contains=()=>false;
+    overlay.click({target:overlay});assert(!t.doc.closed);assert(!overlay.click);
+});
+test('connection summary excludes the LAN bridge from physical port counts',async()=>{
+    const t=setup('johnny-home.js');
+    t.setStatus({interfaces:[{name:'eth0',physical:true,state:'up'},{name:'br-lan',physical:false,state:'up'}]});
+    await t.view.render(await t.view.load());
+    assert(t.nodes.some(n=>n.tag==='summary'&&n.textContent==='物理网口 · 1 / 1 已连接'));
 });
 test('network changes expose IPv6 service changes and never display PPPoE secrets',()=>{
     const t=setup('johnny-network.js');t.uci.get=(c,s,k)=>k==='ra'?'relay':k==='password'?'hidden-before':null;
@@ -588,10 +632,10 @@ test('picker starts inside the active selector, filters and orders real names an
     t.meowx.api=async(m,p,b)=>m==='PUT'?(writes.push([p,b.name]),{}):p==='/configs'?{mode:'rule'}:{proxies};
     await v.render(await v.load());v.chooser('node');
     const cards=()=>t.nodes.findLast(n=>n.class==='jw-picks').children;
-    assert.deepEqual(cards().map(n=>n.title),proxies.Line.all);assert(t.button('确认切换').disabled);
+    assert.deepEqual(cards().map(n=>n.title),['A','Other','Fast / 2']);assert(t.button('确认切换').disabled);
     assert(t.nodes.some(n=>n.textContent==='未测'));
     t.nodes.findLast(n=>n['aria-label']==='节点排序').change({target:{value:'delay'}});
-    assert.deepEqual(cards().map(n=>n.title),['Fast / 2','🇯🇵 A','Other']);
+    assert.deepEqual(cards().map(n=>n.title),['Fast / 2','A','Other']);
     t.nodes.findLast(n=>n['aria-label']==='搜索节点').input({target:{value:'fast'}});
     assert.equal(cards().length,1);cards()[0].click();assert.equal(writes.length,0);
     await t.button('确认切换').click();assert.deepEqual(writes,[['/proxies/Line','Fast / 2']]);

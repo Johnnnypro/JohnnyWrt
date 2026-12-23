@@ -34,8 +34,17 @@ for (const [state, disabled] of Object.entries({
     const t = setup(state);
     await t.component.render();
     assert.deepEqual(['检查更新', '下载并校验', '保留配置升级'].map(label => t.button(label).disabled), disabled);
+    assert.equal(t.button('下载并校验').hidden,state!=='available');
+    assert.equal(t.button('保留配置升级').hidden,state!=='ready');
 });
 
+test('installed version comes from ROM and keeps the full build identifier', async () => {
+    const t=setup();
+    t.setResponse({code:0,stdout:JSON.stringify({state:'idle',display_version:'26.11.10',current:'test-tag'})});
+    await t.component.render();
+    assert(t.nodes.some(n=>n.textContent==='JohnnyWrt 26.11.10'));
+    assert(t.nodes.some(n=>n.textContent==='test-tag'));
+});
 test('read-only view cannot enable update actions', async () => {
     const t = setup('ready', true);
     await t.component.render();

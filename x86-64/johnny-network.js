@@ -29,9 +29,15 @@ return view.extend({
         const wan=uci.get('network','wan','device')||uci.get('network','wan','ifname');
         const lan=list(uci.get('network','lan','device')||uci.get('network','lan','ifname'));
         const forwarding=uci.sections('firewall','forwarding');
+        const members=list(bridge?.ports);
+        const legacy=data.status.dheth0_missing===true&&ports.length===1&&ports[0]==='eth0'&&
+            members.length===2&&members.includes('eth0')&&members.includes('dheth0')&&
+            uci.get('network','lan','device')==='br-lan'&&!wan&&uci.get('dhcp','lan','ignore')==='1'&&
+            ['static','dhcp'].includes(uci.get('network','lan','proto'))&&
+            interfaces.every(i=>['loopback','lan'].includes(i['.name']));
         const complex=devices.some(s=>s!==bridge&&s.type&&s.type!=='ethernet')
             || (bridge&&bridge.type!=='bridge')
-            || (bridge&&list(bridge.ports).some(p=>!ports.includes(p)))
+            || (!legacy&&members.some(p=>!ports.includes(p)))
             || list(uci.get('network','lan','ipaddr')).length>1
             || list(lanZone?.network).some(n=>n!=='lan')
             || list(wanZone?.network).some(n=>!['wan','wan6'].includes(n))
@@ -44,13 +50,14 @@ return view.extend({
             || (wan&&!ports.includes(wan))
             || (uci.get('network','wan6','proto')&&!['dhcpv6','none'].includes(uci.get('network','wan6','proto')))
             || uci.sections('network','bridge-vlan').length>0;
-        return {ports,dhcp:uci.get('dhcp','lan'),bridge:bridge?.['.name'],interfaces:interfaces.map(s=>s['.name']),complex,
+        return {ports,legacy,dhcp:uci.get('dhcp','lan'),bridge:bridge?.['.name'],interfaces:interfaces.map(s=>s['.name']),complex,
             pending:!!data.status.pending_network||Object.values(data.changes||{}).some(x=>x.length),
             lanZone:lanZone?.['.name'],wanZone:wanZone?.['.name'],
             lanWanForward:uci.sections('firewall','forwarding').some(s=>s.src==='lan'&&s.dest==='wan'&&s.enabled!=='0')};
     },
     networkSnapshot:function(){return JSON.stringify(['network','dhcp','firewall'].map(c=>uci.sections(c)));},
     makePlan:function(env){
+        if(env.legacy&&(!this.single||this.values.role!=='bypass'))throw new Error('旧网桥仅支持修改旁路由地址和 DNS');
         const plan=model.networkPlan(this.values,env);
         // On an existing single-port bypass, edit only the LAN address and DNS.
         if(this.single){
@@ -129,7 +136,7 @@ return view.extend({
         this.draw();}},
         options.map(([value,label])=>E('option',{value,selected:value===this.values[key]||null},label)));},
     choices:function(key,options){return E('div',{class:'jw-choice-grid'},options.map(([value,label,description])=>E('label',{class:'jw-choice '+(this.values[key]===value?'jw-choice-selected':'')},[
-        E('input',{type:'radio',name:key,value,disabled:key==='role'&&value==='main'&&this.env.ports.length<2||null,checked:this.values[key]===value||null,change:()=>{
+        E('input',{type:'radio',name:key,value,checked:this.values[key]===value||null,change:()=>{
             if(key==='role'){
                 if(value==='main')this.bypassPorts=[...this.values.lanPorts];
                 else if(this.bypassPorts)this.values.lanPorts=this.bypassPorts;
@@ -147,7 +154,7 @@ return view.extend({
         const titles=['接入网口','地址与 DNS','确认应用'];
         const portInfo=E('div',{class:'jw-port-summary'},[icon('router'),E('span',{},(main?'WAN '+v.wanPort+' · LAN ':'接入网口 ')+v.lanPorts.join('、')),
             ...(this.step?[this.button('更改',()=>{this.step=0;this.draw();})]:[])]);
-        if(this.single){
+        if(this.single&&this.step){
             const lan=this.data.status.lan||{},port=this.data.status.interfaces.find(x=>x.name===v.lanPorts[0]);
             const station=(image,name,address)=>E('div',{class:'jw-station'},[icon(image),E('div',{},[E('strong',{},name),E('small',{},address)])]);
             contents.push(E('div',{class:'jw-topology'},[
@@ -201,6 +208,10 @@ return view.extend({
                     E('p',{class:'jw-subtle'},'应用时网络可能短暂断开，请重新连接并按 LuCI 提示确认。超时未确认将自动恢复。'));
             }else contents.push(E('p',{class:'jw-no-change'},'配置没有变化，无需应用。'));
         }
+        if(this.single&&this.step===1){
+            if(this.env.legacy)contents.push(E('p',{class:'jw-subtle'},'未检测到旧网桥成员 dheth0。仅修改管理地址与 DNS，保留原网桥和 DHCP 设置。'));
+            contents.push(this.button('更改模式',()=>{this.step=0;this.draw();},readonly));
+        }
         contents.push(E('div',{class:'jw-network-footer'},[
             E('a',{href:L.url('admin','network','network')},'打开原生网络设置 ↗'),E('div',{class:'jw-actions'},[
             ...(this.step>(this.single?1:0)?[this.button('上一步',()=>{this.step--;this.draw();},false)]:[]),
@@ -212,11 +223,11 @@ return view.extend({
                 }
                 if(this.step===1){v.dns=(v.dnsPrimary+' '+v.dnsOther).trim().split(/\s+/).filter(Boolean);this.plan=this.makePlan(this.env);this.delta=this.planChanges(this.plan);}
                 this.step++;this.draw();
-            },readonly||this.env.pending||this.env.complex):this.button('应用并确认连接',async()=>{
+            },readonly||this.env.pending||this.env.complex||(main&&this.env.ports.length<2)):this.button('应用并确认连接',async()=>{
                 this.busy=true;try{await this.applyPlan(this.plan);}finally{this.busy=false;}
             },readonly||!this.delta.length)])]));
         this.content.replaceChildren(...contents);
-        const start=this.single?1:0;
+        const start=this.single&&this.step?1:0;
         this.steps.replaceChildren(...titles.map((s,i)=>E('div',{class:'jw-network-step '+(i<=this.step?'jw-network-step-active ':'')+(i<this.step?'jw-network-step-done':'')},[
             E('span',{class:'jw-step-circle'},i<this.step?'✓':String(i+1-start)),E('strong',{},s)])).slice(start));
     },

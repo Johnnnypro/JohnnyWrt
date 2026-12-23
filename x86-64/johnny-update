@@ -19,6 +19,7 @@ state() {
     json_add_string state "$1"
     json_add_string message "$2"
     json_add_string current "$current"
+    json_add_string display_version "$(cat /rom/etc/johnnywrt-version 2>/dev/null || true)"
     json_add_string latest "$latest"
     json_add_boolean available "$available"
     json_add_string repository "$repo/releases"

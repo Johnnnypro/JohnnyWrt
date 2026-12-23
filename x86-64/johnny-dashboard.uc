@@ -82,7 +82,7 @@ function site_check(req) {
     let route = req.args.route || '00000000';
     if (!match(route, /^[a-f0-9]{8}$/)) return { error: '无效检测标识' };
     let report = site_status(), age = time() - report.time;
-    if (!req.args.force && report.route == route && age >= 0 && age < 900)
+    if (!req.args.force && report.route == route && age >= 0 && age < 3600)
         return { accepted: true, cached: true };
     let lock = '/tmp/johnny-sites.lock';
     if (!mkdir(lock, 0700)) return { error: '正在检测，请稍候' };
@@ -153,6 +153,7 @@ function status() {
     shift(cpu);
     let total = 0; for (let n in cpu) total += n;
     return { time: time(), pending_network: pending('network') || pending('dhcp') || pending('firewall'),
+        dheth0_missing: readfile('/sys/class/net/dheth0/ifindex') == null,
         system: { hostname: board.hostname, model: board.model,
         display_version: trim(readfile('/rom/etc/johnnywrt-version') || ''),
         release: board.release?.description, uptime: info.uptime, memory: info.memory, load: info.load,

@@ -1,14 +1,21 @@
 /* Contrast pairs for native LuCI forms. Keep each theme's layout and controls. */
 :root{--jn-text:#172334;--jn-surface:#f7f9fc;--jn-link:#005bb5;--jn-border:#71829b;--jn-warning:#874900;--jn-warning-bg:#fff4e4}
 :root[data-darkmode="true"]{--jn-text:#edf2fa;--jn-surface:#18212e;--jn-link:#7cbdff;--jn-border:#71829b;--jn-warning:#ffd082;--jn-warning-bg:#392b1c}
-#view:not(:has(.jw-page)) .cbi-button{color:var(--jn-text)!important;background:var(--jn-surface)!important;border-color:var(--jn-border)!important}
-#view:not(:has(.jw-page)) :is(.cbi-button-action,.cbi-button-apply,.cbi-button-reload,.cbi-button-add,.cbi-button-edit){color:#fff!important;background:#005fcb!important;border-color:#005fcb!important}
-#view:not(:has(.jw-page)) :is(.cbi-button-positive,.cbi-button-save,.cbi-button-fieldadd){color:#fff!important;background:#08623f!important;border-color:#08623f!important}
-#view:not(:has(.jw-page)) :is(.cbi-button-negative,.cbi-button-reset,.cbi-button-remove){color:var(--jn-warning)!important;background:var(--jn-warning-bg)!important;border-color:var(--jn-border)!important}
-#view:not(:has(.jw-page)) .ifacebox-head{color:#172334!important;background:rgb(var(--zone-color-rgb,220,228,238))!important}
-#view:not(:has(.jw-page)) :is(.cbi-section-descr,.cbi-map-descr){color:var(--jn-text)!important}
-#view:not(:has(.jw-page)) :is(input[type="text"],input[type="password"],input[type="number"],textarea,select,.cbi-dropdown:not(.cbi-button)){color:var(--jn-text)!important;background:var(--jn-surface)!important;border-color:var(--jn-border)!important}
-#view:not(:has(.jw-page)) .cbi-tabmenu li a{color:var(--jn-text)!important;background:var(--jn-surface)!important}
-#view:not(:has(.jw-page)) .cbi-button :is(.more,.open){color:inherit!important;background:inherit!important}
-#view:not(:has(.jw-page)) :is(p,.cbi-value-description) a:not(.cbi-button),#view a[href="https://github.com/Johnnnypro/JohnnyWrt/releases"]{color:var(--jn-link)!important}
-@media(max-width:600px){#view:not(:has(.jw-page)) table.cbi-section-table{display:block;max-width:100%;overflow-x:auto}}
+#view:not(:has(.jw-page,.mx,.mx-shell)) .cbi-button{color:var(--jn-text)!important;background:var(--jn-surface)!important;border-color:var(--jn-border)!important}
+#view:not(:has(.jw-page,.mx,.mx-shell)) :is(.cbi-button-action,.cbi-button-apply,.cbi-button-reload,.cbi-button-add,.cbi-button-edit){color:#fff!important;background:#005fcb!important;border-color:#005fcb!important}
+#view:not(:has(.jw-page,.mx,.mx-shell)) :is(.cbi-button-positive,.cbi-button-save,.cbi-button-fieldadd){color:#fff!important;background:#08623f!important;border-color:#08623f!important}
+#view:not(:has(.jw-page,.mx,.mx-shell)) :is(.cbi-button-negative,.cbi-button-reset,.cbi-button-remove){color:var(--jn-warning)!important;background:var(--jn-warning-bg)!important;border-color:var(--jn-border)!important}
+#view:not(:has(.jw-page,.mx,.mx-shell)) .ifacebox-head{color:#172334!important;background:rgb(var(--zone-color-rgb,220,228,238))!important}
+#view:not(:has(.jw-page,.mx,.mx-shell)) :is(.cbi-section-descr,.cbi-map-descr){color:var(--jn-text)!important}
+#view:not(:has(.jw-page,.mx,.mx-shell)) :is(input[type="text"],input[type="password"],input[type="number"],textarea,select,.cbi-dropdown:not(.cbi-button)){color:var(--jn-text)!important;background:var(--jn-surface)!important;border-color:var(--jn-border)!important}
+#view:not(:has(.jw-page,.mx,.mx-shell)) .cbi-tabmenu li a{color:var(--jn-text)!important;background:var(--jn-surface)!important}
+#view:not(:has(.jw-page,.mx,.mx-shell)) .cbi-button :is(.more,.open){color:inherit!important;background:inherit!important}
+#view:not(:has(.jw-page,.mx,.mx-shell)) :is(p,.cbi-value-description) a:not(.cbi-button),#view a[href="https://github.com/Johnnnypro/JohnnyWrt/releases"]{color:var(--jn-link)!important}
+@media(max-width:600px){#view:not(:has(.jw-page,.mx,.mx-shell)) table.cbi-section-table{display:block;max-width:100%;overflow-x:auto}}
+
+#view:not(:has(.jw-page,.mx,.mx-shell)) :is(.cbi-section,.cbi-tabmenu li,.cbi-button,input[type=text],select){border-radius:10px}
+#view:not(:has(.jw-page,.mx,.mx-shell)) .cbi-section{border-radius:16px;box-shadow:0 3px 14px #18375908}
+#view .johnny-online-update{padding:clamp(14px,2vw,26px);border:1px solid color-mix(in srgb,var(--jn-link) 22%,transparent);border-radius:18px;background:linear-gradient(120deg,var(--jn-surface) 45%,color-mix(in srgb,var(--jn-link) 9%,var(--jn-surface)));color:var(--jn-text);margin:12px 0 24px;overflow-wrap:anywhere;text-align:left}
+.johnny-online-update :is(.jn-head,.jn-actions){display:flex;align-items:center;gap:10px;flex-wrap:wrap}.johnny-online-update .jn-head h3,.johnny-online-update .jn-actions p{margin:0}.jn-head a{margin-left:auto;font-size:13px}.jn-head span{border-radius:20px;padding:4px 10px;font-size:13px}.jn-status{color:var(--jn-link);background:color-mix(in srgb,var(--jn-link) 10%,transparent)}.jn-error{color:var(--jn-warning);background:var(--jn-warning-bg)}
+.johnny-online-update>strong{display:block;font-size:clamp(21px,3vw,28px);line-height:1.4;margin:18px 0 12px}.jn-versions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;font-size:14px}.johnny-online-update small{display:block;font-size:13px;line-height:1.6;opacity:.85}.jn-actions{margin:18px 0 10px;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--jn-border) 28%,transparent)}.jn-actions p{flex:1 1 200px}.jn-actions button[hidden]{display:none!important}
+@media(max-width:650px){.jn-versions{grid-template-columns:1fr}.jn-head a,.jn-actions p{flex-basis:100%}.jn-actions button{flex:1}}
