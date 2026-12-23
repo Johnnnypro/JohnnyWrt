@@ -679,3 +679,10 @@
 - 仅在 eth0 单口旁路由、br-lan 仅含 eth0 和确认缺失的 dheth0、DHCP 已关闭且其他检查通过时，允许沿用只改 LAN 地址及 DNS 的流程。单口主路由可查看要求，不能直接应用。保留 VLAN、未知设备、待提交项和确认回滚保护。
 - 原生升级页显示 ROM 版本、构建与操作状态，保留固定来源、校验、二次确认和备份恢复逻辑。通用样式排除原厂 MeowX 插件，保留其更新入口。
 - 修改前复现前缀、遮罩、单口配置及升级按钮问题，修改后本地 125 项 Node 测试、preflight.js 和 git diff --check 通过。未操作实机。
+
+### 2026-12-23 界面试编译验收（未发布）
+
+- 本地 Chromium 使用示例数据发现 Aurora 将策略组底栏的小旗显示成独占一行，已修正。取消旧提交的预检，最终源码 8fc2338dcbc72180f2bcfa8040400933919218e4 重新通过 125 项 Node 测试及 [完整预检](https://github.com/Johnnnypro/JohnnyWrt/actions/runs/51243886878)。预览在 1440、768、390、320px 深浅色检查弹窗宽度、遮罩和 Esc，升级卡另查 1440、390、320px。
+- [构建 #28](https://github.com/Johnnnypro/JohnnyWrt/actions/runs/51246404856) 成功，Johnnywrt 26.12.23，内部标识 Johnnywrt-ISO-25.12.2-1798001067。ImmortalWrt 25.12.2，内核 6.12.103，MeowX 插件 0.4.9-r1、核心 0.6.4-r1。新镜像启动、默认配置、SSH 和两组共四轮保留配置升级、ISO 引导目录及内嵌镜像验证通过。
+- 下载验证工件 ZIP SHA256 aa09ec9067d83f817af82e941a85e02a694fbb2767adc621270a72ebaba3ff1b。按工作流附件清单提取五个文件，SHA256SUMS 四项通过。IMG.GZ 为 018b1141c89d3bdf37b92f85576fddfcd0235028b6f0fe61d8db20bc580023d5，ISO 为 ec46979c44a36a6e2482d2d8990ba30c54262d5b863218b2a35b1b7a7a5c2b21。独立解压 ISO 中的 custom.img 和升级镜像，两者均为 a26320c482773e2ef07984af62d0e72e460d05792993bee9ac3b66c3321ba297，GPT 32/1024 MiB。ROM 中 120 个脚本、样式、插画及图标与源码逐字节相同，另外核对版本、内部标识和首次启动时的原生升级页插入位置。原生 flash.js 在启动后由 99-zzz-johnnywrt 调用 johnny-ui-layout.uc 修改，启动及升级测试均检查插入结果。
+- 使用 codex/ui-build-1223 构建，保留 main 和现有 Release。未在用户设备上执行 sysupgrade -T、升级、重启或修改信任记录。
