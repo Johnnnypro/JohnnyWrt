@@ -699,3 +699,9 @@
 - 调整 Aurora 状态、系统、日志、网络接口、DHCP 和诊断页面。实测日志增强脚本启用后原始文本框与增强视图同时出现，移除强制显示规则。手机接口页原生操作列宽度为 368px，改用两列按钮。保留 MeowX 插件外观。
 - 本地 `node x86-64/preflight.js`、129 项 Node 测试和 `git diff --check` 通过。以提取的 Aurora `main.css` 运行 `node x86-64/ui-preview/test-native-layout.cjs <main.css 路径>`，覆盖 320、390、768、1280 像素和深浅色。另用本地浏览器加载固件视图与模拟 RPC，检查首页模式选择、向导、日志增强与回退、状态折叠、主题单选、诊断事件及备份页原生事件和只读状态。接口及 DHCP 只检查表单节选，未执行服务操作或写入设备。
 - 本轮未编译或发布。正式构建前须在来宾系统执行 ucode 布局测试、完整启动及保留配置升级检查，再核对实际导航和完整表单。
+
+### 2026-12-23 正式发布 1798009804
+
+- `main` 提交 `35625582640b6d9aa631f9202f91df0e6fd4b11b` 通过[预检 #31](https://github.com/Johnnnypro/JohnnyWrt/actions/runs/51269151727)和[正式构建 #30](https://github.com/Johnnnypro/JohnnyWrt/actions/runs/51271556413)。[Johnnywrt 26.12.23](https://github.com/Johnnnypro/JohnnyWrt/releases/tag/Johnnywrt-ISO-25.12.2-1798009804) 已核对为 Latest，同日上一版 `1798003918` 保留。发布说明已标明构建号、界面变更、安装和升级步骤。
+- 上游及发布清单核对为 ImmortalWrt 25.12.2、Linux 6.12.103、MeowX 0.4.9-r1、核心 0.6.4-r1、Aurora 1.4.0。通过虚拟机启动、ucode 布局与重复执行、SSH、两组历史基线（1793177592、带 Mesh 的 1794270621）共四轮保留配置升级和 ISO 检查。下载并复核预检 11 份及正式构建 14 份配置快照。未在用户设备上执行 `sysupgrade -T`、刷写或重启，完整页面和实际插件环境仍需部署后验证。
+- 五个公开附件均与 GitHub 大小和摘要相符，`SHA256SUMS` 四项通过，标签与 `firmware.json` 的源码一致。升级包 SHA256 为 `44c62e0992a45b52913d5b36acef41b8652f8b5d8cd6c28529693e441846844b`，与测试工件相同。ISO 为 `b3af7162f49c7730b9a730d0b940b7695671e51ce91727c784189cdc2c8501cc`。ISO 内嵌磁盘和升级包解压后的 SHA256 均为 `eefaf337af192e043e87f29db05122e0fdf054dbcd2ff4493c6bd6862729c957`。核对 GPT 32/1024 MiB、版本标识、122 个 ROM 文件和首次启动注入位置。
