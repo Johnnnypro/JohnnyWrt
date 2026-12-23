@@ -220,7 +220,7 @@
 .jw-picker :is(strong,small,.jw-pick-foot span){display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.jw-picker small{font-size:12px;line-height:1.6}
 .jw-pick-nav button[aria-pressed=true],.jw-picker-grid button:hover{background:var(--jw-blue-bg);color:var(--jw-blue)}.jw-pick-body{padding:20px 22px}.jw-pick-body>select{display:none!important}
 .jw-flag{width:28px;height:19px;flex:none;vertical-align:middle;border-radius:4px;box-shadow:0 0 0 1px var(--jw-border);object-fit:cover}
-.jw-pick-nav .jw-flag,.jw-pick-foot .jw-flag{width:18px;height:12px;margin-right:5px}
+.jw-pick-nav .jw-flag,.jw-pick-foot .jw-flag{display:inline-block;width:18px;height:12px;margin-right:5px}
 .jw-picker{position:relative}.jw-page .jw-picker-close{position:absolute;right:15px;top:-48px;padding:0;width:32px;height:32px;border:0;border-radius:50%;background:var(--jw-input);color:var(--jw-muted);font-size:23px;line-height:1;cursor:pointer}
 .jw-pick-banner,.jw-pick-banner>div,.jw-pick-tools,.jw-pick-foot{display:flex;align-items:center;gap:10px}
 .jw-pick-banner{padding:14px 16px;background:var(--jw-blue-bg);color:var(--jw-text);border-radius:12px}.jw-pick-banner>small{flex:none;color:var(--jw-blue)}.jw-pick-banner>div{flex:1}.jw-pick-banner strong{font-size:17px;line-height:1.5}.jw-pick-banner div small{margin-left:auto;flex:none;color:var(--jw-muted)}.jw-pick-banner .jw-low{color:var(--jw-good)}.jw-pick-banner .jw-high{color:var(--jw-warning)}
