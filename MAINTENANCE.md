@@ -686,3 +686,8 @@
 - [构建 #28](https://github.com/Johnnnypro/JohnnyWrt/actions/runs/51246404856) 成功，Johnnywrt 26.12.23，内部标识 Johnnywrt-ISO-25.12.2-1798001067。ImmortalWrt 25.12.2，内核 6.12.103，MeowX 插件 0.4.9-r1、核心 0.6.4-r1。新镜像启动、默认配置、SSH 和两组共四轮保留配置升级、ISO 引导目录及内嵌镜像验证通过。
 - 下载验证工件 ZIP SHA256 aa09ec9067d83f817af82e941a85e02a694fbb2767adc621270a72ebaba3ff1b。按工作流附件清单提取五个文件，SHA256SUMS 四项通过。IMG.GZ 为 018b1141c89d3bdf37b92f85576fddfcd0235028b6f0fe61d8db20bc580023d5，ISO 为 ec46979c44a36a6e2482d2d8990ba30c54262d5b863218b2a35b1b7a7a5c2b21。独立解压 ISO 中的 custom.img 和升级镜像，两者均为 a26320c482773e2ef07984af62d0e72e460d05792993bee9ac3b66c3321ba297，GPT 32/1024 MiB。ROM 中 120 个脚本、样式、插画及图标与源码逐字节相同，另外核对版本、内部标识和首次启动时的原生升级页插入位置。原生 flash.js 在启动后由 99-zzz-johnnywrt 调用 johnny-ui-layout.uc 修改，启动及升级测试均检查插入结果。
 - 使用 codex/ui-build-1223 构建，保留 main 和现有 Release。未在用户设备上执行 sysupgrade -T、升级、重启或修改信任记录。
+
+### 2026-12-23 正式发布 1798003918
+
+- 试编译 #28 的源码合入 main 后，[正式构建 #29](https://github.com/Johnnnypro/JohnnyWrt/actions/runs/51255456121) 从 6c458af9f392b69adb21e91b5c37c9151fe4d08d 重新构建并[发布 Johnnywrt 26.12.23](https://github.com/Johnnnypro/JohnnyWrt/releases/tag/Johnnywrt-ISO-25.12.2-1798003918)。GitHub Latest 指向 1798003918。同名旧版 1797978884 仍可下载。已在本次 Release 说明中更正旗帜来源和单口向导行为。
+- 正式镜像通过启动、服务、SSH、两组共四轮保留配置升级和 ISO 验证。从公开地址下载的五个附件均与 GitHub 大小、摘要和发布标签匹配，SHA256SUMS 四项通过。IMG.GZ 为 db6c33e7fa61655ce22386eb73b9ced0e64d08e5c6ff2df788a0f107313533c0，ISO 为 b11c6e085f638736fd99c780601b3c9c34b0ccc403bd10fa90b95a051be8de7e。ISO 内嵌磁盘与升级镜像解压后均为 6356e02e3f2cd4124b58f877f3fd7ac5893095f2e10702b5245e7dde1f9bb5a3，与云端测试一致。核对 GPT 32/1024 MiB、ROM 版本、120 个源码和资源文件。未对用户设备执行 sysupgrade -T、刷写或重启。
