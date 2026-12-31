@@ -713,3 +713,9 @@
 - 已在旧代码复现，修改后 133 项 Node、51 项 Python 和 4 组 Shell 通过。Windows 原生运行有 4 个旧 Shell 夹具失败，原版也复现。使用仓库外的 Git Bash 路径及 LF 适配，增加旧 ZeroTier 夹具启动子进程的宿主等待上限，保留模拟时钟、断言和 CI 设置。已用实际上游索引、旧发布清单和合成候选清单检查锁定、版本不符拒绝及离线复核。这些本地测试不覆盖虚拟机启动、保留配置升级或实机部署。
 - 迁移到稳定版 ImmortalWrt 25.12.3 和对应内核 6.12.122。官方 SDK 的 SHA256 为 `0e36434044d5b7af8bdd73e57eaf5371c4536805ce48213477e1be90adab8409`，解包确认 base 为 `cc895f1679a728eb0a7eb8d4bdfd936252ee95a5`。官方 procd 58eb263d 已为 r2，实测四个 hotplug 补丁与本地 ujail 信号修复可顺序应用。新构建校验 r3 三包，固定旧工件的 verify-procd 仍校验 r2。更新器在 25.12.2 上发现 25.12.3 的情形纳入回归。
 - 25.12.3 的 LuCI 索引提供 Argon 3.1.4，设置页已合入主题，模板及 RPC 权限结构不再满足现有注入条件。继续使用上一版安装的 Argon 2.4.3 及独立设置插件，核对两份本地 APK 摘要和生成清单。25.12.3 ImageBuilder 的 FormatPackages 不重置 pkg_ver，固定版本追加在一次性 Makefile 的包列表末尾，避免波及后续无版本包。迁移 Argon 3 之前需适配布局和只读权限测试。
+
+### 2026-12-31 发布验收
+
+- `main` 提交 `90844c1eb274668a886a0f088bed5883cc14d3a5` 通过[预检 #32](https://github.com/Johnnnypro/JohnnyWrt/actions/runs/52916666403)与[正式构建 #31](https://github.com/Johnnnypro/JohnnyWrt/actions/runs/52918689825)。[Johnnywrt 26.12.31](https://github.com/Johnnnypro/JohnnyWrt/releases/tag/Johnnywrt-ISO-25.12.3-1798700309) 已核对为 Latest，保留 26.12.23。公开清单与测试清单相同，ImmortalWrt 25.12.3、Linux 6.12.122、procd 三包 r3、MeowX 及 LuCI 0.4.10-r1、核心 0.7.0-r1、Tailscale 1.106.4-r2、Argon 2.4.3、Aurora 1.4.0，未集成 Docker。
+- 通过 QEMU 串口启动、实际 SSH 认证及两组历史基线（1793177592、带 Mesh 的 1794270621）各两轮保留配置升级。下载并校验两次任务的诊断归档，对照各自原始基线复核预检 11 份、正式构建 14 份配置快照。未在实机执行 sysupgrade -T、刷写或重启。实机网卡、私人订阅与跨设备连接仍需部署后验证。
+- 重新下载五个公开附件，大小及 SHA256 与 GitHub 一致，SHA256SUMS 四项通过，发布标签、firmware.json 和镜像内版本、提交一致。升级包 `b8e43bea578ec43a4c22c61fbe4fa9e6387580b60e8ab63d8b6dabfd5b034827` 与测试镜像一致，ISO `fbbddc66b9816307068564428cfd7bfa37b47059dcb8773dd1504e376dfd19fa`。ISO 内嵌磁盘与升级包解压后均为 `5df184412155483949ecea9bd44743b6e73fe4aefcda020f8a465d4652682129`。核对 GPT 校验和及分区起止扇区与 1798009804 相同，检查 125 个 ROM 文件与源码一致。
