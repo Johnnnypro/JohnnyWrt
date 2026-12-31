@@ -108,6 +108,7 @@ return baseclass.extend({
         function refresh() {
             return self.load().then(update).catch(function(e) {
                 status.textContent = '暂不可用';
+                current.textContent = latest.textContent = '暂不可用';
                 status.className = 'jn-error';
                 message.className = '';
                 download.hidden = flash.hidden = true;

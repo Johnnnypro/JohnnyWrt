@@ -108,10 +108,15 @@ test('homepage restores a collapsed scroll position only during redraw, includin
 });
 test('homepage renders generic interfaces without the removed ZeroTier integration',async()=>{
     const t=setup('johnny-home.js');
-    t.setStatus({system:{},interfaces:[{name:'eth0',state:'unknown'}]});
+    t.setStatus({system:{},interfaces:[{name:'eth0',physical:true,state:'unknown'}]});
     await t.view.render(await t.view.load());
     assert(t.nodes.some(n=>n.textContent==='状态未报告'));
     assert(!t.nodes.some(n=>n.textContent==='ZeroTier'));
+});
+test('both homepage log links point to the native log page',async()=>{
+    const t=setup('johnny-home.js');
+    t.view.render(await t.view.load());
+    assert.equal(t.nodes.filter(n=>n.tag==='a'&&n.href==='admin/status/logs').length,2);
 });
 
 test('homepage stop and restart need explicit confirmation',async()=>{
@@ -465,6 +470,16 @@ test('mode button has a plain label and opens the mode selector on click',async(
     assert.equal(t.modals.at(-1)[0],'切换模式');
     assert.deepEqual(t.nodes.findLast(n=>n['aria-label']==='代理模式').children.map(n=>n.value),['rule','global','direct']);
 });
+test('background and detached home pages skip polling and confirm the route when visible again',async()=>{
+    const t=exitPage();await t.open();
+    const previous=t.calls.length, nodes=t.nodes.length;
+    t.doc.hidden=true;await t.polls[0]();
+    t.doc.hidden=false;t.view.content.isConnected=false;await t.polls[0]();
+    assert.equal(t.calls.length,previous);assert.equal(t.nodes.length,nodes);
+    t.auto.now='Paris';delete t.view.content.isConnected;await t.polls[0]();
+    assert(t.calls.slice(previous).some(c=>c[0]==='status'));
+    assert.equal(t.view.path.at(-1),'Paris');
+});
 test('visible home checks the exit independently, masks it and allows manual refresh',async()=>{
     const t=exitPage();await t.open();
     assert.equal(t.queries().length,1);
@@ -539,6 +554,34 @@ test('visible site checks share fresh results, expire at one hour and follow the
     assert.equal(checks().length,3);assert.notEqual(checks()[2][1],key);
     assert.equal(t.view.currentSites().time,0);
     t.mx.running=false;await tick(3800);assert.equal(checks().length,3);assert.equal(t.view.currentSites().time,0);
+});
+test('a proxy timeout hides unconfirmed results and only rechecks a changed route on recovery',async()=>{
+    for(const changed of [false,true]){
+        const t=exitPage(),api=t.meowx.api,checks=()=>t.calls.filter(([name])=>name==='site_check');
+        await t.open();
+        const sites={time:100,route:checks()[0][1],results:{'chatgpt.com':{state:'ok',ms:72}}};
+        t.setStatus({time:130,meowx:t.mx,sites});
+        t.meowx.api=async(m,p)=>{if(p==='/proxies')throw Error('timeout');return api(m,p);};
+        for(let i=0;i<6;i++)await t.polls[0]();
+        assert.equal(checks().length,1);assert.equal(t.queries().length,1);
+        assert(!t.view.currentSites().results);
+        assert(!t.nodes.findLast(n=>n.class==='jw-exit').children.some(n=>n.class==='jw-address'));
+        if(changed)t.auto.now='Paris';
+        t.meowx.api=api;
+        for(let i=0;i<6;i++)await t.polls[0]();
+        assert.equal(checks().length,changed?2:1);assert.equal(t.queries().length,changed?2:1);
+        if(changed)assert.notEqual(checks()[1][1],sites.route);
+        else assert.equal(t.view.currentSites().results['chatgpt.com'].ms,72);
+    }
+});
+test('initial missing proxy data pauses checks in rule mode but direct mode needs no selector',async()=>{
+    for(const mode of ['rule','direct']){
+        const t=exitPage();t.mx.mode=mode;
+        t.meowx.api=async(_,p)=>p==='/configs'?{mode}:null;
+        await t.open();
+        assert.equal(t.queries().length,mode==='direct'?1:0);
+        assert.equal(t.calls.filter(c=>c[0]==='site_check').length,mode==='direct'?1:0);
+    }
 });
 test('connection rows show service details without exposing tokens or reissuing requests',async()=>{
     const t=setup('johnny-home.js');
@@ -626,6 +669,8 @@ test('connection summary excludes the LAN bridge from physical port counts',asyn
     t.setStatus({interfaces:[{name:'eth0',physical:true,state:'up'},{name:'br-lan',physical:false,state:'up'}]});
     await t.view.render(await t.view.load());
     assert(t.nodes.some(n=>n.tag==='summary'&&n.textContent==='物理网口 · 1 / 1 已连接'));
+    const ports=t.nodes.find(n=>n.tag==='details'&&n.children[0].textContent.includes('物理网口'));
+    assert.deepEqual(ports.children.slice(1).map(row=>row.children[0].textContent),['eth0']);
 });
 test('network changes expose IPv6 service changes and never display PPPoE secrets',()=>{
     const t=setup('johnny-network.js');t.uci.get=(c,s,k)=>k==='ra'?'relay':k==='password'?'hidden-before':null;

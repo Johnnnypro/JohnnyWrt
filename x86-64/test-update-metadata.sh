@@ -40,12 +40,12 @@ if [ -n "$candidate" ]; then
     (verify_image)
     echo 'PASS: real firmware hash, full partition map and sysupgrade -T'
 fi
-fixture x86/64 squashfs-combined-efi 25.12.2 Johnnywrt-ISO-25.12.2-9999999999 1024
+fixture x86/64 squashfs-combined-efi 25.12.3 Johnnywrt-ISO-25.12.3-9999999999 1024
 cp "$work/firmware.json" "$tmp/candidate.json"
 fetch() {
     case "$1" in
-        "$api") printf '{"tag_name":"Johnnywrt-ISO-25.12.2-9999999999","name":"Johnnywrt 26.11.10","draft":false,"prerelease":false}' > "$2" ;;
-        "$repo/releases/download/Johnnywrt-ISO-25.12.2-9999999999/firmware.json") cp "$tmp/candidate.json" "$2" ;;
+        "$api") printf '{"tag_name":"Johnnywrt-ISO-25.12.3-9999999999","name":"Johnnywrt 26.11.10","draft":false,"prerelease":false}' > "$2" ;;
+        "$repo/releases/download/Johnnywrt-ISO-25.12.3-9999999999/firmware.json") cp "$tmp/candidate.json" "$2" ;;
         *) return 1 ;;
     esac
 }

@@ -70,6 +70,7 @@ jobs:
       - name: Require old-package failure then verify the rebooted fix through full serial smoke
         if: matrix.mode == 'boot'
         env:
+          PROCD_TEST_VERSION: 2026.03.13~58eb263d-r2
           PROCD_TEST_BINARY: ${{ github.workspace }}/procd-packages/test-startup-signal
         run: |
           (cd procd-packages && sha256sum -c SHA256SUMS)

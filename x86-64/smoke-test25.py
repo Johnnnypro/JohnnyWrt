@@ -145,8 +145,11 @@ echo JOHNNY_BOOT_TEST_PASSED
 
 signal_probe = os.environ.get('PROCD_TEST_BINARY')
 if signal_probe:
+    version = os.environ.get('PROCD_TEST_VERSION', '2026.03.13~58eb263d-r3')
+    if version not in ('2026.03.13~58eb263d-r2', '2026.03.13~58eb263d-r3'):
+        raise ValueError('Unsupported procd test version')
     checks = ('for package in procd procd-ujail procd-seccomp; do\n'
-              '    test "$(apk info -e -v "$package")" = "$package-2026.03.13~58eb263d-r2"\n'
+              f'    test "$(apk info -e -v "$package")" = "$package-{version}"\n'
               'done\nsh /tmp/test-procd-startup.sh\n' + checks)
 
 plans = image.parent / 'network-test-plans.json'

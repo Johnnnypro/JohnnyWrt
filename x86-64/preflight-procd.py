@@ -7,13 +7,16 @@ The resulting overlay image is only a diagnostic fixture, never a sysupgrade fil
 import base64
 import hashlib
 import io
+import os
 from pathlib import Path
 import sys
 import tarfile
 import textwrap
 
 image, packages = map(Path, sys.argv[1:])
-version = '2026.03.13~58eb263d-r2'
+version = os.environ.get('PROCD_TEST_VERSION', '2026.03.13~58eb263d-r3')
+if version not in ('2026.03.13~58eb263d-r2', '2026.03.13~58eb263d-r3'):
+    raise ValueError('Unsupported procd test version')
 names = [f'{name}-{version}.apk' for name in ('procd', 'procd-ujail', 'procd-seccomp')]
 names += ['packages.adb', 'keys/johnny-procd.pem']
 hashes = dict(line.split(None, 1)[::-1] for line in (packages / 'SHA256SUMS').read_text().splitlines())

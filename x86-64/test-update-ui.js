@@ -83,14 +83,24 @@ test('unavailable status leaves the surrounding firmware page renderable', async
     assert.equal(element.tag, 'div');
     assert(t.nodes.some(n => n.textContent.includes('Permission denied')));
     for (const name of ['检查更新','下载并校验','保留配置升级']) assert(t.button(name).disabled);
+    t.button('版本详情').click();
+    assert.deepEqual(t.modals.at(-1).contents.slice(0, 2).map(row => row.children[1].textContent), ['暂不可用', '暂不可用']);
 });
 
-test('poll failure disables previously available flashing', async () => {
+test('poll failure disables flashing and clears open version details until recovery', async () => {
     const t = setup('ready');
     await t.component.render();
+    t.button('版本详情').click();
+    const rows = t.modals.at(-1).contents.slice(0, 2);
+    const versions = () => rows.map(row => row.children[1].textContent);
+    assert.deepEqual(versions(), ['current', 'latest']);
     t.setResponse({ code: 0, stdout: 'not JSON' });
     await t.polls[0]();
     assert(t.button('保留配置升级').disabled);
+    assert.deepEqual(versions(), ['暂不可用', '暂不可用']);
+    t.setResponse({ code: 0, stdout: JSON.stringify({ state:'available', current:'current', latest:'newer', message:'status' }) });
+    await t.polls[0]();
+    assert.deepEqual(versions(), ['current', 'newer']);
 });
 
 test('flash requires a separate explicit confirmation', async () => {

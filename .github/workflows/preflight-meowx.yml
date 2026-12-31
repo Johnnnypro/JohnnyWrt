@@ -24,6 +24,8 @@ jobs:
           python3 x86-64/test-smoke-input.py
           python3 x86-64/test-release-version.py
           python3 x86-64/test-meowx-versions.py
+          curl -fL --retry 3 --connect-timeout 20 --max-time 120 https://dl.miaomiaowux.com/meowx/openwrt/openwrt-25.12/x86_64/meowx/index.json -o meowx-index.json
+          python3 x86-64/check-meowx-versions.py meowx-index.json --pin
           node x86-64/preflight.js
           bash -n x86-64/build25.sh
       - name: Download verified previous releases and test dependencies
@@ -66,6 +68,7 @@ jobs:
         with:
           name: meowx-preflight-${{ github.run_id }}
           path: |
+            meowx-index.json
             diagnostic/boot-test.log
             diagnostic/smoke-failed.img.gz
             diagnostic/upgrade-test.log

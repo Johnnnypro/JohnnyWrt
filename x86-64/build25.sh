@@ -49,7 +49,7 @@ if [ "${CUSTOM_BYPASS:-0}" = "1" ]; then
   # Rebuilt stable packages contain only the documented upstream signal fix.
   for package in procd procd-ujail procd-seccomp; do
     rm -f packages/"$package"-[0-9]*.apk
-    cp "johnny-procd/$package-2026.03.13~58eb263d-r2.apk" packages/
+    cp "johnny-procd/$package-2026.03.13~58eb263d-r3.apk" packages/
   done
   # Use the author's 25.12 APK instead of the older bundled theme.
   # MeowX must come from its signed vendor feed, never a stale store APK.
@@ -133,8 +133,15 @@ PACKAGES=""
 PACKAGES="$PACKAGES curl"
 PACKAGES="$PACKAGES luci-i18n-diskman-zh-cn"
 PACKAGES="$PACKAGES luci-i18n-firewall-zh-cn"
-PACKAGES="$PACKAGES luci-theme-argon"
-PACKAGES="$PACKAGES luci-app-argon-config"
+if [ "${CUSTOM_BYPASS:-0}" = "1" ]; then
+  # Argon 3 merges the settings app and changes the template used by our layout.
+  echo '47d686268721044f271b78f492ce6c8610500636f689a4e7953a0399324cfc15  packages/luci-theme-argon-2.4.3-r20250722.apk' | sha256sum -c -
+  echo 'ef369737d32151cf7f4b7c1276dd435422b34a35427eab1fb63227fc987f5d5a  packages/luci-app-argon-config-26.159.10282~bf7abde.apk' | sha256sum -c -
+  # Keep pins last: ImageBuilder 25.12.3 reuses pkg_ver on subsequent unversioned names.
+  printf '\nBUILD_PACKAGES += luci-theme-argon=2.4.3-r20250722 luci-app-argon-config=26.159.10282~bf7abde\n' >> Makefile
+else
+  PACKAGES="$PACKAGES luci-theme-argon luci-app-argon-config"
+fi
 PACKAGES="$PACKAGES luci-i18n-argon-config-zh-cn"
 #25.12
 PACKAGES="$PACKAGES luci-i18n-package-manager-zh-cn"

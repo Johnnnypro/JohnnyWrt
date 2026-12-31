@@ -109,7 +109,8 @@ return view.extend({
             ()=>meowx.po0Status(),()=>meowx.ggyStatus(),()=>meowx.akileStatus()];
         const results=await Promise.all(calls.map(async call=>{try{return await call();}catch(e){return null;}}));
         const [groups,cfg,mesh,...lists]=results;
-        const proxies=groups?.proxies||{};
+        this.proxiesUnavailable=!groups?.proxies||typeof groups.proxies!=='object'||Array.isArray(groups.proxies);
+        const proxies=this.proxiesUnavailable?{}:groups.proxies;
         this.mode=cfg?.mode||this.data?.meowx?.mode;
         this.proxies=proxies;
         const order=new Set([...(proxies.GLOBAL?.all||[]),...Object.keys(proxies)]);
@@ -227,8 +228,14 @@ return view.extend({
         this.forceExit=force;this.exitRoute=null;this.exitRequest=null;
         this.exit=null;this.masked=true;this.exitError=false;this.exitDue=0;
     },
+    routePending(){
+        const mx=this.data?.meowx;
+        return mx?.running&&mx.available&&this.proxiesUnavailable&&(this.mode||mx.mode)!=='direct';
+    },
     syncExit(force=false){
         const mx=this.data?.meowx;
+        // Discard late replies but keep the last confirmed route and its expiry.
+        if(this.routePending()){this.exitRequest=null;return;}
         const route=mx?.running&&mx.operation?.state!=='running'&&L.hasViewPermission()?
             JSON.stringify([mx.pid,uci.get('meowx','config','profile'),this.mode||mx.mode,this.mode==='direct'?[]:this.path]):null;
         if(this.exitRoute!==route){
@@ -283,7 +290,7 @@ return view.extend({
     },
     siteRoute(){
         const mx=this.data?.meowx;
-        if(!mx?.running||mx.operation?.state==='running')return '';
+        if(!mx?.running||mx.operation?.state==='running'||this.routePending())return '';
         // A compact cache key, without sending subscription or node names to the status endpoint.
         const route=JSON.stringify([mx.pid,uci.get('meowx','config','profile'),this.mode||mx.mode,this.mode==='direct'?[]:this.path]);
         let key=2166136261;
@@ -309,7 +316,7 @@ return view.extend({
     async checkSites(force=true){
         const route=this.siteRoute();this.siteFailed=false;
         const r=await siteCheck(route,force);
-        if(r?.accepted&&!r.cached&&route===this.siteRoute()&&this.data){this.data.sites={busy:true};this.draw();}
+        if(r?.accepted&&!r.cached&&route===this.siteRoute()&&this.data){this.data.sites={busy:true,time:0};this.draw();}
         if(!r?.accepted)throw new Error(r?.error||'无法启动站点检测');
     },
     siteCard(report,disabled) {
@@ -454,10 +461,10 @@ return view.extend({
         const name=group?.now&&this.path.at(-1);
         const history=this.proxies?.[name]?.history;
         const delay=history?.[history.length-1]?.delay;
-        const art=scene(mx.running?this.exit:null);
+        const pending=this.routePending(),exit=mx.running&&!pending?this.exit:null;
+        const art=scene(exit);
         const modeLabel={rule:'规则模式',global:'全局模式',direct:'直连模式'}[this.mode||mx.mode]||'模式未知';
-        const exit=mx.running?this.exit:null;
-        const label=nodeLabel(!data.meowx?'状态未知':!mx.running?'服务未运行':direct?'本地直连':name||'查看节点');
+        const label=nodeLabel(!data.meowx?'状态未知':!mx.running?'服务未运行':pending?'线路待确认':direct?'本地直连':name||'查看节点');
         const node=this.button(label.text,()=>this.chooser('node'),
             readonly||!mx.running||direct||!group||!this.groups.includes(this.group));
         node.className='jw-node';
@@ -466,7 +473,7 @@ return view.extend({
         const modeButton=this.button(modeLabel,()=>this.chooser('mode'),readonly||!mx.running||!this.mode);
         const menu=E('details',{class:'jw-more',open:this.menuOpen||null,toggle:e=>{if(e.target.isConnected)this.menuOpen=e.target.open;}},[
             E('summary',{'aria-label':'更多操作'},'•••'),E('div',{},[
-                link('服务设置','admin','services','meowx'),link('运行日志','admin','status','syslog'),
+                link('服务设置','admin','services','meowx'),link('运行日志','admin','status','logs'),
                 E('button',{type:'button',class:'cbi-button jw-auto-exit',role:'switch','aria-label':'自动检测出口',
                     'aria-checked':String(this.autoExit),disabled:readonly||null,title:'本浏览器打开首页时通过 MeowX 查询 ipwho.is',click:()=>{
                         this.autoExit=!this.autoExit;
@@ -490,7 +497,7 @@ return view.extend({
                 E('small',{class:'jw-selector'},selector),
                 E('div',{class:'jw-node-line'},[...label.flag,node]),
                 ...(!direct&&mx.running?[E('span',{class:'jw-delay',title:'核心最近一次节点延迟记录'},delay>0?delay+' ms':'未测')]:[]),
-                ...(mx.running?[this.exitLine(exit,readonly)]:[])]),
+                ...(mx.running?[this.exitLine(exit,readonly||pending)]:[])]),
             E('div',{class:'jw-actions jw-service-actions'},[
                 this.button('打开面板',()=>meowx.openDashboard(),readonly||!mx.running),modeButton,menu])
         ]);
@@ -550,7 +557,7 @@ return view.extend({
             serviceRow('白名单上报',this.white,['po0','GGY','Akile'].map((label,i)=>row(label,this.whiteDetails?.[i]))),
             E('details',{open:this.showInterfaces||null,toggle:e=>{if(e.target.isConnected)this.showInterfaces=e.target.open;}},[
                 E('summary',{},'物理网口 · '+physical.filter(i=>i.state==='up').length+' / '+physical.length+' 已连接'),
-                ...(data.interfaces||[]).map(x=>row(x.name,({up:'已连接',down:'未连接',unknown:'状态未报告',dormant:'等待连接',lowerlayerdown:'下层链路未连接'}[x.state]||'状态未知')))]),
+                ...physical.map(x=>row(x.name,({up:'已连接',down:'未连接',unknown:'状态未报告',dormant:'等待连接',lowerlayerdown:'下层链路未连接'}[x.state]||'状态未知')))]),
             row('互联网（站点检测）',!mx.running?'服务未运行':report.busy?'检测中':!report.time?'待检测':reachable?'可访问':'未确认')]);
         this.updated.textContent=data.time?'上次刷新 '+new Date(data.time*1000).toLocaleTimeString():'';
         const focused=document.activeElement;
@@ -563,9 +570,9 @@ return view.extend({
         this.content.replaceChildren(
             ...(this.failure?[E('p',{class:'alert-message warning'},this.failure)]:[]),
             ...(this.notice?[E('p',{class:'jw-subtle'},this.notice)]:[]),
-            E('div',{class:'jw-home-grid'},[meowCard,subscriptionCard,this.siteCard(report,readonly||!mx.running),traffic,interfaces]),
+            E('div',{class:'jw-home-grid'},[meowCard,subscriptionCard,this.siteCard(report,readonly||!mx.running||pending),traffic,interfaces]),
             stats,
-            E('div',{class:'jw-shortcuts'},[shortcut('接口管理','查看 WAN 与 LAN 状态','router','admin','network','network'),shortcut('网络设置','配置接口与防火墙','router','admin','johnny-network'),shortcut('日志查看','系统与服务日志','memory','admin','status','syslog'),shortcut('备份与更新','固件备份与系统更新','disk','admin','system','flash')])
+            E('div',{class:'jw-shortcuts'},[shortcut('接口管理','查看 WAN 与 LAN 状态','router','admin','network','network'),shortcut('网络设置','配置接口与防火墙','router','admin','johnny-network'),shortcut('日志查看','系统与服务日志','memory','admin','status','logs'),shortcut('备份与更新','固件备份与系统更新','disk','admin','system','flash')])
         );
         if(focusIndex>=0){
             const next=this.content.querySelectorAll(controls)[focusIndex];
@@ -584,7 +591,14 @@ return view.extend({
         this.autoSites=true;this.autoExit=true;this.resetExit();
         try {this.autoSites=localStorage.getItem('johnny.autoSites')!=='false';} catch(e) {}
         try {this.autoExit=localStorage.getItem('johnny.autoExit')!=='false';} catch(e) {}
-        this.poller=()=>this.refresh();poll.add(this.poller,5);this.draw();
+        this.poller=()=>{
+            if(document.hidden||this.content.isConnected===false){
+                this.serviceTick=6; // Recheck the active route on the first visible poll.
+                return;
+            }
+            return this.refresh();
+        };
+        poll.add(this.poller,5);this.draw();
         setTimeout(()=>{this.syncSites();if(this.syncExit()||this.siteRequest)this.draw();},0);
         return E('div',{class:'jw-page jw-overview'},[E('link',{rel:'stylesheet',href:L.resource('johnny/johnny.css')+'?v='+encodeURIComponent(L.env?.resource_version||'development')}),
             E('div',{class:'jw-header'},[E('h2',{},'设备概览'),this.updated,link('网络向导','admin','johnny-network')]),this.content]);

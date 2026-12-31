@@ -10,10 +10,10 @@ on:
       luci_version:
         description: "ImmortalWrt 版本"
         required: true
-        default: "25.12.2"
+        default: "25.12.3"
         type: choice
         options:
-          - 25.12.2
+          - 25.12.3
       profile:
         description: "软件包空间大小"
         required: true
@@ -87,8 +87,8 @@ jobs:
           node --test x86-64/test-meowx-dashboard.js
           python3 x86-64/test-release-version.py
           python3 x86-64/test-meowx-versions.py
-          curl -fL --retry 3 --connect-timeout 20 --max-time 120 https://dl.miaomiaowux.com/meowx/openwrt/openwrt-25.12/x86_64/meowx/index.json -o /tmp/meowx-index.json
-          python3 x86-64/check-meowx-versions.py /tmp/meowx-index.json
+          curl -fL --retry 3 --connect-timeout 20 --max-time 120 https://dl.miaomiaowux.com/meowx/openwrt/openwrt-25.12/x86_64/meowx/index.json -o meowx-index.json
+          python3 x86-64/check-meowx-versions.py meowx-index.json --pin
           node --test x86-64/test-update-ui.js x86-64/test-johnny-model.js x86-64/test-johnny-ui.js x86-64/test-johnny-connectivity.js x86-64/test-johnny-theme.js x86-64/test-johnny-theme-ui.js
           python3 x86-64/test-upgrade-readiness.py
           python3 x86-64/test-retention-evidence.py
@@ -158,14 +158,16 @@ jobs:
           manifest=$(find bin/targets/x86/64 -maxdepth 1 -name '*.manifest' -print -quit)
           test -n "$manifest"
           python3 x86-64/check-meowx-versions.py "$manifest"
+          grep -Fx 'luci-theme-argon - 2.4.3-r20250722' "$manifest"
+          grep -Fx 'luci-app-argon-config - 26.159.10282~bf7abde' "$manifest"
           for package in procd procd-ujail procd-seccomp; do
-            grep -Fx "$package - 2026.03.13~58eb263d-r2" "$manifest"
+            grep -Fx "$package - 2026.03.13~58eb263d-r3" "$manifest"
           done
           for package in meowx-core meowx luci-app-meowx luci-i18n-meowx-zh-cn tailscale luci-theme-aurora luci-mod-rpc luci-lib-ipkg luci-compat libuci-lua ucode-mod-socket ip-full; do
             grep -E "^${package} - " "$manifest" || exit 1
           done
           if grep -E '^(zerotier|luci-app-zerotier|luci-i18n-zerotier-[^ ]+|luci-app-store|quickstart|luci-app-quickstart|luci-i18n-quickstart-[^ ]+) - ' "$manifest"; then exit 1; fi
-          grep '^kernel - ' "$manifest"
+          grep -Fx 'kernel - 6.12.122~49b9eb9b901db25b0c740b78e60b0f27-r1' "$manifest"
 
       - name: Boot firmware and test defaults
         env:
@@ -232,6 +234,7 @@ jobs:
         with:
           name: firmware-diagnostics-${{ github.run_number }}
           path: |
+            meowx-index.json
             bin/targets/x86/64/*.manifest
             bin/targets/x86/64/*squashfs-combined-efi.img.gz
             bin/targets/x86/64/boot-test.log
@@ -263,48 +266,29 @@ jobs:
           VERSION: ${{ inputs.luci_version }}
           INCLUDE_DOCKER: ${{ inputs.include_docker }}
         run: |
+          manifest=$(find img-installer/output -name '*.manifest' -print -quit)
+          meowx=$(awk '$1 == "meowx" {print $3}' "$manifest")
+          core=$(awk '$1 == "meowx-core" {print $3}' "$manifest")
+          kernel=$(awk '$1 == "kernel" {split($3,v,"~"); print v[1]}' "$manifest")
           cat > "$GITHUB_WORKSPACE/router-info.md" <<EOF
-          ## Johnnywrt $RELEASE_VERSION — 基于 ImmortalWrt $VERSION x86-64
+          ## Johnnywrt $RELEASE_VERSION · ImmortalWrt $VERSION · Linux $kernel
 
-          - 本次构建标识为 $RELEASE_TAG。同日发布按末尾时间戳区分。实际版本以软件包清单为准。
-          - 网页升级：选择 squashfs-combined-efi.img.gz 并保留配置，不要上传 ISO；保持与原设备相同的根分区大小。
-          - 系统 → 备份与更新 → 更新固件 → 在线更新：固定检查本仓库，下载 SHA256 和系统校验通过后，确认保留配置升级。同系列、同分区布局才允许在线升级，不强制刷写。
-          - UEFI 全新安装：使用下方 ISO 安装器，或解压 combined-efi.img.gz 后直接写入新磁盘；两种方式均使用 UEFI 启动（不含 Secure Boot 签名保证）。
-          - 本版通过 Dropbear 原生 -z 修复 SSH 优先级标记兼容性，首次安装及保留配置升级均生效，不修改认证或绑定。
-          - 构建使用当前 MeowX OpenWrt 签名源，插件与核心的实际版本见本发布 manifest；不混用桌面/Android 版本号。
-          - 已通过一次性虚拟机中的旧版到新版、新版到新版保留配置升级和真实 SSH 登录检查。
-          - 维护方法见 main 分支 AGENTS.md、MAINTENANCE.md；保留旧发布用于恢复。源码：${{ github.sha }}。
+          x86-64 / UEFI / GPT / SquashFS，引导分区 32 MiB，根分区 1024 MiB。Docker 选项为 $INCLUDE_DOCKER。
 
+          ### 本次更新
 
-          - 虚拟机选择 UEFI 启动，挂载 ISO，并准备至少 8 GB 虚拟硬盘。
-          - 启动后输入 ddd，选择目标虚拟硬盘安装；安装完成后卸载 ISO，从硬盘启动。安装会清空所选硬盘。
-          - 默认通过主路由 DHCP 获取管理地址；请在主路由租约列表查找 JohnnyWrt。
-          - 自身 DHCP 服务已关闭，物理网口加入 LAN；首次使用只连接一个网口到现有局域网。
-          - 用户名 root，初始无密码；首次登录后请设置密码。
-          - 内置 MeowX（含核心和中文界面）、独立首页和主／旁路由网络向导；不安装 iStore 或旧 QuickStart 后台服务。
-          - 按用户要求移除 ZeroTier 软件包、服务菜单、向导、RPC 和专属网络／防火墙集成；升级仅清理已知旧配置段。
-          - po0、GGY、AkileCDN、账户、订阅与喵窝身份由固件独立保留；首次从旧固件升级前，必须先在旧系统备份保留列表加入 /etc/meowx/po0.json。
-          - 喵窝等待主控超时后如实提示后台重试；连接恢复后仍提醒保存并应用，完成上次未执行完的网段与防火墙设置。没有声称修复主控网络间歇超时。
-          - SSH 或本地控制台输入 quickstart，使用英文三项菜单：查看地址、设置管理 IPv4/掩码/网关/DNS、退出。掩码默认 255.255.255.0、DNS 默认 223.5.5.5，直接回车采用；DHCP 模式仍可在网页设置。保存前显示预览并确认；应用会中断连接，按提示使用新地址重连，本菜单确认后不自动回滚。
-          - 在线更新来源为 Johnnnypro/JohnnyWrt；旧仓库的已安装固件需先手动上传本版并保留配置，以后从新仓库在线更新。
-          - 内置 MeowX 组网需要的 Tailscale，避免保留配置升级后只有身份文件却缺少程序。最新 #14 安装当前组网依赖后，已验证两轮升级保留本机测试身份和原生服务；不代表真实主控授权或两地连接已经验证。
-          - 稳定 procd 58eb263d 移植上游启动信号修复，三包版本为2026.03.13~58eb263d-r2，避免DNS隔离进程刚启动即被重载信号杀死；保留jail与IPv6。已验证精确启动时刻的HUP/停止请求、正常重载及原有五种网络模式应用/回滚后的实际本机DNS应答。
-          - 对外版本采用日期编号；内部标签和 firmware.json.version 保持旧更新器兼容格式，底层仍为 ImmortalWrt $VERSION。固定升级文件名及 32/1024 MiB 分区布局不变。
-          - 首页节点卡片改用 28 枚离线圆角旗帜。首行显示策略组和连接数，中间显示当前节点名称，出口地区、IP 显隐与刷新时间位于下方。手机端延迟移至策略组旁。旗帜依据检测到的出口，未匹配时使用地球图标。
-          - 手动升级前备份配置，在系统 → 备份与更新上传 Johnnywrt-x86_64-squashfs-combined-efi.img.gz，核对校验和并勾选保留配置，通过兼容性检查再升级。全新安装使用 Johnnywrt-x86_64.iso，安装会清空目标硬盘。
-          - 首页订阅栏改为紧凑自适应布局，普通名称保留适当宽度，长名称省略显示并可从下拉列表查看完整名称；更新订阅按钮缩小并显示文字。修正服务开关圆点越界，不新增 MeowX 更新红点或首页版本检查。
-          - 网络向导恢复已发布旧版行为，不新增 IPv6 开关；IPv6 继续在原生高级网络设置中管理。真实运营商 DHCPv6/PD、PPPoE 协商需部署后验证。
-          - 网络向导使用原生应用与回滚保护，主路由需要独立 WAN/LAN 网口；不会复制 QuickStart 的辅助网口。
-          - 系统 → 主题设置保留已安装主题选择；Aurora、Argon、Bootstrap 均支持跟随系统、浅色和深色。首页、网络向导 和主题页检查了桌面及 390px 手机布局和文字对比度。
-          - 选中 Argon 后可打开详细设置对话框，设置主题颜色和登录背景；不再显示独立的 Argon 菜单。只读账户不能打开编辑对话框或调用背景文件修改接口。
-          - 按用户要求移除自定义 CSS 功能和旧入口。旧样式不再加载；每次发布使用独立资源缓存标识，普通刷新即可获取新版页面。
-          - 内置 luci-mod-rpc、luci-lib-ipkg 和 luci-compat；LuCI RPC 随 Web 服务启动。系统使用 APK，旧 ipkg RPC 的软件包管理功能仍依赖 opkg，不能据此认定兼容 APK。
-          - 默认主机名 JohnnyWrt，保留配置升级保留原有主机名；使用原始 Johnny Logo 标签页图标；底层版本信息保持 ImmortalWrt，避免软件源及内核包不匹配。
-          - 软件源校正为 ImmortalWrt 官方源，保留版本号、架构和内核 ABI；构建中实际更新列表并安装匹配内核的测试模块。
-          - 已预装 zashboard 3.29.1 完整面板及字体，无需首次打开时下载；导入订阅并启动 MeowX 后可打开面板。
-          - 同时内置 GeoIP、GeoSite 和 ASN 数据并校验 SHA256；MeowX 两种地理数据模式已通过下载地址不可用时的配置测试。订阅本身和自定义远程规则仍需联网。
-          - Docker: $INCLUDE_DOCKER
-          - 镜像已通过软件包清单、QEMU UEFI 功能、真实 SSH 认证及旧到新/新到新保留配置升级检查；实机网卡、私人订阅和两地联通性需部署后验证。发布固件不等于已升级用户设备。
+          - MeowX $meowx，核心 $core。构建时读取厂商 OpenWrt 软件源，核对签名、镜像清单与启动后版本。设备不会自动升级插件。
+          - 首页修正系统日志入口和物理端口列表。切到后台暂停轮询，线路读取超时后等状态恢复再检测，避免显示错误结果。
+          - 在线更新获取状态失败时清空旧版信息。保留原有 Dropbear SSH 兼容设置、MeowX Mesh 和离线面板。
+
+          ### 安装与升级
+
+          - 已安装相同分区布局的 25.12 系列用户，请先备份配置。在「系统 → 备份与更新 → 更新固件」检查在线更新，校验通过后确认保留配置升级。手动升级请选择 **Johnnywrt-x86_64-squashfs-combined-efi.img.gz**，无需解压。
+          - 全新安装请用 **Johnnywrt-x86_64.iso** 以 UEFI 启动，或将解压后的磁盘镜像写入目标盘。写盘会覆盖原有数据。请用 SHA256SUMS 核对下载文件。
+
+          已通过 QEMU 启动、SSH 认证、两组旧版升级及重复保留配置升级、ISO 内嵌镜像一致性检查。实机网卡、私人订阅与跨设备连接仍需部署后验证。
+
+          [源码]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA) · [构建记录]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) · $RELEASE_TAG
           EOF
 
       - name: Save verified firmware files
@@ -354,6 +338,11 @@ jobs:
           python3 -m pip install paramiko==3.5.1
           number=$(gh run view "$DIAGNOSTIC_RUN" --repo "${{ github.repository }}" --json number --jq .number)
           gh run download "$DIAGNOSTIC_RUN" --repo "${{ github.repository }}" --name "firmware-diagnostics-$number" --dir saved
+          # Replay this build's versions, never today's feed. Older runs use the checked-in baseline.
+          if [ -f saved/meowx-index.json ]; then
+            python3 x86-64/check-meowx-versions.py saved/meowx-index.json --pin
+            python3 x86-64/check-meowx-versions.py saved/bin/targets/x86/64/*.manifest
+          fi
           mkdir -p diagnostic previous-release
           original=$(find saved/bin/targets/x86/64 -maxdepth 1 -name '*squashfs-combined-efi.img.gz' -print -quit)
           if [ -n "$original" ]; then

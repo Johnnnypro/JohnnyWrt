@@ -5,10 +5,10 @@ source_dir=$(cd "$(dirname "$0")" && pwd)
 build_dir=$(realpath "$1")
 output_dir=$(realpath -m "$2")
 cd "$build_dir"
-sdk=immortalwrt-sdk-25.12.2-x86-64_gcc-14.3.0_musl.Linux-x86_64
+sdk=immortalwrt-sdk-25.12.3-x86-64_gcc-14.3.0_musl.Linux-x86_64
 curl -fL --connect-timeout 20 --max-time 600 \
-  "https://downloads.immortalwrt.org/releases/25.12.2/targets/x86/64/$sdk.tar.zst" -o sdk.tar.zst
-echo '4d4631f134c2f27215a91aa7ef5bf9a01ea96c2450d3b8a5c38048c32462ac60  sdk.tar.zst' | sha256sum -c -
+  "https://downloads.immortalwrt.org/releases/25.12.3/targets/x86/64/$sdk.tar.zst" -o sdk.tar.zst
+echo '0e36434044d5b7af8bdd73e57eaf5371c4536805ce48213477e1be90adab8409  sdk.tar.zst' | sha256sum -c -
 tar --zstd -xf sdk.tar.zst
 cd "$sdk"
 mkdir -p "$output_dir/keys"
@@ -17,14 +17,14 @@ test -n "$compiler"
 STAGING_DIR="$PWD/staging_dir" "$compiler" -static -Os -Wall -Wextra -Werror \
   "$source_dir/test-startup-signal.c" -o "$output_dir/test-startup-signal"
 # Use the SDK's immutable base feed, including matching dependency recipes.
-grep -Fx 'src-git --root=package base https://github.com/immortalwrt/immortalwrt.git^4fc16f2985a358bd43bb522e43f05395fcbd6ed5' feeds.conf.default > feeds.conf
+grep -Fx 'src-git --root=package base https://github.com/immortalwrt/immortalwrt.git^cc895f1679a728eb0a7eb8d4bdfd936252ee95a5' feeds.conf.default > feeds.conf
 ./scripts/feeds update base
-test "$(git -C feeds/base_root rev-parse HEAD)" = 4fc16f2985a358bd43bb522e43f05395fcbd6ed5
+test "$(git -C feeds/base_root rev-parse HEAD)" = cc895f1679a728eb0a7eb8d4bdfd936252ee95a5
 ./scripts/feeds install -p base procd procd-ujail procd-seccomp
 recipe=feeds/base/system/procd
 grep -Fx 'PKG_SOURCE_VERSION:=58eb263d5abe03f8c1280bdfa65a3b052614215d' "$recipe/Makefile"
-grep -Fx 'PKG_RELEASE:=1' "$recipe/Makefile"
-sed -i 's/^PKG_RELEASE:=1$/PKG_RELEASE:=2/' "$recipe/Makefile"
+grep -Fx 'PKG_RELEASE:=2' "$recipe/Makefile"
+sed -i 's/^PKG_RELEASE:=2$/PKG_RELEASE:=3/' "$recipe/Makefile"
 mkdir -p "$recipe/patches"
 cp "$source_dir/100-johnny-ujail-startup-signals.patch" "$recipe/patches/"
 cat > .config <<'CONFIG'
@@ -39,7 +39,7 @@ CONFIG
 make defconfig
 make -j2 package/feeds/base/procd/compile V=s
 for package in procd procd-ujail procd-seccomp; do
-  mapfile -t matches < <(find bin -name "$package-2026.03.13~58eb263d-r2.apk")
+  mapfile -t matches < <(find bin -name "$package-2026.03.13~58eb263d-r3.apk")
   test "${#matches[@]}" = 1
   cp "${matches[0]}" "$output_dir/"
 done
